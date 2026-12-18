@@ -382,6 +382,18 @@ app.use('/files', async (req, _res, next) => {
   next();
 });
 app.use('/files', express.static(PROJECTS), (_req, res) => res.status(404).end());
+/** First start of a fresh server: bring in the example stories built into the image. */
+function seedStories() {
+  const seed = process.env.STORYMAPS_SEED;
+  if (!seed || !fs.existsSync(seed)) return;
+  fs.mkdirSync(PROJECTS, { recursive: true });
+  if (fs.readdirSync(PROJECTS).length > 0) return; // already has stories (restored or made here)
+  for (const id of fs.readdirSync(seed)) {
+    fs.cpSync(path.join(seed, id), path.join(PROJECTS, id), { recursive: true });
+    console.log('seeded story', id);
+  }
+}
+
 app.use('/fonts', express.static(path.join(ROOT, 'public', 'fonts')));
 app.use('/music', express.static(path.join(ROOT, 'public', 'music')));
 const web = path.join(ROOT, 'web', 'dist');
@@ -389,5 +401,6 @@ app.use(express.static(web));
 app.get(/^\/(?!api|files|tiles).*/, (_req, res) => res.sendFile(path.join(web, 'index.html')));
 
 await restore();
+seedStories();
 startSync();
 app.listen(PORT, () => console.log(`StoryMaps running on http://localhost:${PORT}`));

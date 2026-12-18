@@ -49,6 +49,8 @@ COPY public public
 COPY web web
 COPY examples examples
 COPY data/pronunciations.json data/pron-ok.json /app/seed/
+COPY deploy/build/seed /app/seed/projects
+ENV STORYMAPS_SEED=/app/seed/projects
 RUN npx vite build web
 
 ENV NODE_ENV=production PORT=8080 \
