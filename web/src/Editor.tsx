@@ -498,15 +498,19 @@ function CameraControls({ scene, index, updateScene }: { scene: Scene; index: nu
             </button>
           ))}
         </div>
+        {index > 0 && (
+          <>
         <label style={{ marginBottom: 6 }}>Getting here from scene {index}</label>
         <div className="segmented">
-          <button disabled={index === 0} className={scene.transition !== 'cut' ? 'on' : ''} onClick={() => updateScene((s) => void delete s.transition)}>
+          <button className={scene.transition !== 'cut' ? 'on' : ''} onClick={() => updateScene((s) => void delete s.transition)}>
             ✈ Fly
           </button>
-          <button disabled={index === 0} className={scene.transition === 'cut' ? 'on' : ''} onClick={() => updateScene((s) => void (s.transition = 'cut'))}>
+          <button className={scene.transition === 'cut' ? 'on' : ''} onClick={() => updateScene((s) => void (s.transition = 'cut'))}>
             ✂ Cut
           </button>
         </div>
+          </>
+        )}
         <p className="hint" style={{ margin: 0 }}>
           {index === 0 ? 'The first scene opens with a slow zoom in.' : scene.transition === 'cut' ? 'Jumps straight here with a quick flash.' : 'The camera flies here from the previous scene.'} Play the preview to see it.
         </p>
