@@ -285,3 +285,26 @@ button.ghost.danger:hover { border-color: rgba(255, 61, 127, .5); }
   .editor { padding: 0 12px 30px; }
   .ebar .saved { display: none; }
 }
+
+/* music library */
+.lib { display: flex; flex-direction: column; gap: 6px; }
+.libtrack { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
+.libtrack.on { border-color: rgba(200, 245, 58, .5); }
+.lt-title { font-weight: 800; font-size: 13px; }
+.lt-mood { font-size: 11px; color: var(--muted); }
+
+/* camera controls */
+.camgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chipbtn { min-height: 30px; padding: 0 11px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); font-size: 12px; }
+.chipbtn:hover { color: var(--text); border-color: var(--line-2); filter: none; }
+.chipbtn.on { background: rgba(200, 245, 58, .12); color: var(--lime); border-color: rgba(200, 245, 58, .5); }
+@media (max-width: 1240px) { .camgrid { grid-template-columns: 1fr; } }
+
+/* text styles */
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.lookcard { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; min-height: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text); text-align: left; white-space: normal; font-weight: 600; }
+.lookcard:hover { border-color: var(--line-2); filter: none; }
+.lookcard.on { border-color: var(--lime); box-shadow: 0 0 0 1px var(--lime) inset; }
+.lookcard .sample { font-size: 19px; line-height: 1.05; white-space: nowrap; overflow: hidden; max-width: 100%; }
+.lookcard .lname { font-size: 11px; font-weight: 800; color: var(--muted); }

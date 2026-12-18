@@ -1,7 +1,8 @@
 import { Player, PlayerRef } from '@remotion/player';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { OUTRO_SECONDS, StoryVideo } from '../../remotion/Story';
-import type { LngLat, Scene, Shape, Story, StoryProps, TagColor } from '../../remotion/types';
+import { LOOKS, lookOf } from '../../remotion/styles';
+import type { CameraMove, LngLat, Scene, Shape, Story, StoryProps, TagColor, TextStyle } from '../../remotion/types';
 import { api, Job, PhotoHit, waitJob } from './api';
 import { go } from './main';
 import { MapPicker } from './MapPicker';
@@ -342,6 +343,49 @@ export function Editor({ id }: { id: string }) {
 
           <details className="panel">
             <summary>
+              🎨 Text style <span className="sub">{lookOf(story.style?.text).label}</span>
+            </summary>
+            <div className="pbody">
+              <div className="looks">
+                {(Object.keys(LOOKS) as TextStyle[]).map((k) => {
+                  const L = LOOKS[k];
+                  const on = (story.style?.text ?? 'poster') === k;
+                  return (
+                    <button key={k} className={'lookcard' + (on ? ' on' : '')} title={L.blurb} onClick={() => update((s) => void (s.style = { ...s.style, text: k }))}>
+                      <span
+                        className="sample"
+                        style={{
+                          fontFamily: L.caption.font,
+                          textTransform: L.caption.upper ? 'uppercase' : 'none',
+                          color: '#fff',
+                          ...L.caption.style(false),
+                          WebkitTextStroke: L.caption.style(false).WebkitTextStroke ? '2px #111' : undefined,
+                          textShadow: k === 'neon' ? `0 0 6px ${'#3ef0e0'}, 0 0 14px ${'#3ef0e0'}` : '0 2px 6px rgba(0,0,0,.6)',
+                          letterSpacing: 0,
+                          transform: 'none',
+                        }}
+                      >
+                        Mombasa <span style={{ color: L.caption.keyColor }}>1937</span>
+                      </span>
+                      <span className="lname">{L.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <label style={{ marginBottom: 6 }}>Captions</label>
+              <div className="segmented">
+                <button className={(story.style?.captions ?? 'pop') === 'pop' ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, captions: 'pop' }))}>
+                  One big word
+                </button>
+                <button className={story.style?.captions === 'phrase' ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, captions: 'phrase' }))}>
+                  Phrase, word lights up
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <details className="panel">
+            <summary>
               ♪ Music <span className="sub">{story.music?.src ? story.music.title || 'Track added' : 'None'}</span>
             </summary>
             <div className="pbody">
@@ -374,6 +418,100 @@ export function Editor({ id }: { id: string }) {
         </section>
       </div>
     </main>
+  );
+}
+
+const MOVES: [CameraMove, string, string][] = [
+  ['push', 'Push in', 'Slowly zooms closer'],
+  ['pull', 'Pull out', 'Slowly zooms away to reveal more'],
+  ['pan-left', 'Pan ←', 'Glides to the left'],
+  ['pan-right', 'Pan →', 'Glides to the right'],
+  ['orbit', 'Orbit', 'Circles around the spot'],
+  ['rise', 'Rise', 'Tilts up towards the horizon'],
+  ['still', 'Still', 'No movement'],
+];
+const ANGLES: { label: string; tilt: number; bearing: number }[] = [
+  { label: 'Top-down', tilt: 0, bearing: 0 },
+  { label: '3D view', tilt: 24, bearing: 0 },
+  { label: 'Dramatic', tilt: 30, bearing: -25 },
+  { label: 'Side sweep', tilt: 18, bearing: 35 },
+];
+
+function CameraControls({ scene, index, updateScene }: { scene: Scene; index: number; updateScene: (fn: (s: Scene) => void) => void }) {
+  const cam = scene.camera;
+  const tilt = cam.tilt ?? 0;
+  const bearing = cam.bearing ?? 0;
+  const amount = scene.moveAmount ?? 1;
+  const move = scene.move ?? 'push';
+  return (
+    <div className="camgrid">
+      <div>
+        <h4 style={{ marginTop: 0 }}>Camera angle</h4>
+        <div className="chips">
+          {ANGLES.map((a) => (
+            <button
+              key={a.label}
+              className={'chipbtn' + (Math.abs(tilt - a.tilt) < 0.5 && Math.abs(bearing - a.bearing) < 0.5 ? ' on' : '')}
+              onClick={() => updateScene((s) => void ((s.camera.tilt = a.tilt || undefined), (s.camera.bearing = a.bearing || undefined)))}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <label>
+          <span className="rangerow">
+            Zoom <b>{cam.zoom.toFixed(1)}</b>
+          </span>
+          <input type="range" min={3} max={18} step={0.1} value={cam.zoom} onChange={(e) => updateScene((s) => void (s.camera.zoom = Number(e.target.value)))} />
+        </label>
+        <label>
+          <span className="rangerow">
+            3D tilt <b>{tilt.toFixed(0)}°</b>
+          </span>
+          <input type="range" min={0} max={30} step={1} value={tilt} onChange={(e) => updateScene((s) => void (s.camera.tilt = Number(e.target.value) || undefined))} />
+        </label>
+        <label>
+          <span className="rangerow">
+            Rotate <b>{bearing.toFixed(0)}°</b>
+          </span>
+          <input type="range" min={-45} max={45} step={1} value={bearing} onChange={(e) => updateScene((s) => void (s.camera.bearing = Number(e.target.value) || undefined))} />
+        </label>
+      </div>
+      <div>
+        <h4 style={{ marginTop: 0 }}>Camera move during the scene</h4>
+        <div className="chips">
+          {MOVES.map(([id, label, tip]) => (
+            <button key={id} title={tip} className={'chipbtn' + (move === id ? ' on' : '')} onClick={() => updateScene((s) => void (s.move = id === 'push' ? undefined : id))}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <label style={{ marginBottom: 6 }}>Strength</label>
+        <div className="segmented">
+          {[
+            [0.5, 'Subtle'],
+            [1, 'Normal'],
+            [2, 'Strong'],
+          ].map(([v, l]) => (
+            <button key={l} disabled={move === 'still'} className={amount === v ? 'on' : ''} onClick={() => updateScene((s) => void (s.moveAmount = v === 1 ? undefined : (v as number)))}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <label style={{ marginBottom: 6 }}>Getting here from scene {index}</label>
+        <div className="segmented">
+          <button disabled={index === 0} className={scene.transition !== 'cut' ? 'on' : ''} onClick={() => updateScene((s) => void delete s.transition)}>
+            ✈ Fly
+          </button>
+          <button disabled={index === 0} className={scene.transition === 'cut' ? 'on' : ''} onClick={() => updateScene((s) => void (s.transition = 'cut'))}>
+            ✂ Cut
+          </button>
+        </div>
+        <p className="hint" style={{ margin: 0 }}>
+          {index === 0 ? 'The first scene opens with a slow zoom in.' : scene.transition === 'cut' ? 'Jumps straight here with a quick flash.' : 'The camera flies here from the previous scene.'} Play the preview to see it.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -611,6 +749,7 @@ function SceneEditor(props: {
             </div>
           </div>
         )}
+        {tab === 'map' && <CameraControls scene={scene} index={index} updateScene={updateScene} />}
 
         {tab === 'media' && (
           <>

@@ -24,6 +24,25 @@ export type Shape = {
 export type Camera = {
   center: LngLat;
   zoom: number; // web-map zoom (11 = city, 14 = neighbourhood, 16 = street)
+  /** map rotation in degrees, clockwise (-45..45) */
+  bearing?: number;
+  /** 3D tilt in degrees: 0 = straight down, 30 = looking towards the horizon */
+  tilt?: number;
+};
+
+/** What the camera does once it has arrived in a scene. */
+export type CameraMove = 'push' | 'pull' | 'still' | 'pan-left' | 'pan-right' | 'orbit' | 'rise';
+/** How the camera gets into a scene from the previous one. */
+export type Transition = 'fly' | 'cut';
+
+/** Look of the on-screen text. */
+export type TextStyle = 'poster' | 'documentary' | 'archive' | 'street' | 'neon' | 'bold';
+/** pop = one big word at a time; phrase = a few words with the spoken one highlighted */
+export type CaptionMode = 'pop' | 'phrase';
+
+export type StyleSettings = {
+  text?: TextStyle;
+  captions?: CaptionMode;
 };
 
 export type Photo = {
@@ -49,6 +68,12 @@ export type Scene = {
   song?: Song;
   /** Let the music play at full volume in this scene (e.g. to hear the song). */
   musicUp?: boolean;
+  /** camera move while the scene plays (default push) */
+  move?: CameraMove;
+  /** strength of the move: 0.5 subtle, 1 normal, 2 strong */
+  moveAmount?: number;
+  /** how the camera enters this scene (default fly) */
+  transition?: Transition;
 };
 
 export type Brand = {
@@ -76,6 +101,8 @@ export type Story = {
   hashtags?: string[];
   /** Whoosh on map flights, pop on photos, thump on years. Default on. */
   sfx?: boolean;
+  /** Fonts and caption style. */
+  style?: StyleSettings;
 };
 
 export type Music = {

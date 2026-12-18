@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
-import { flightBump, fly, toScreen } from './geo';
+import { flightBump, fly, MAX_TILT, project, stageSize, stageTransform, toScreen, unproject, warp } from './geo';
 import { TileMap } from './TileMap';
 import { FONT_BODY, FONT_CAPTION, FONT_TAG, loadFonts } from './fonts';
-import type { Camera, LngLat, Scene, Song, StoryProps, TagColor, Word } from './types';
+import type { Camera, CaptionMode, LngLat, Scene, Song, StoryProps, TagColor, Word } from './types';
+import { LOOKS, lookOf, type Look } from './styles';
 
 loadFonts();
 
@@ -34,12 +35,51 @@ function sceneSpans(props: StoryProps) {
   });
 }
 
-/** Seconds into scene `idx` when the camera has landed. */
-function arrival(spans: ReturnType<typeof sceneSpans>, idx: number): number {
+const ease = (p: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(p));
+
+/** The scene's camera while it plays: p = 0 just after arriving, 1 at the end. */
+export function holdCam(scene: Scene, p: number): Camera {
+  const c = scene.camera;
+  const a = scene.moveAmount ?? 1;
+  const e = scene.move === 'still' ? 0 : ease(p);
+  const shift = (dir: number) => {
+    // a quarter of the screen width over the scene, centred on the framing
+    const [x, y] = project(c.center);
+    const dx = (dir * 0.25 * a * 1080 * (e - 0.5)) / Math.pow(2, c.zoom);
+    return unproject([x + dx, y]);
+  };
+  switch (scene.move ?? 'push') {
+    case 'still':
+      return c;
+    case 'pull':
+      return { ...c, zoom: c.zoom - 0.35 * a * e };
+    case 'pan-left':
+      return { ...c, center: shift(-1) };
+    case 'pan-right':
+      return { ...c, center: shift(1) };
+    case 'orbit':
+      return { ...c, bearing: (c.bearing ?? 0) + 24 * a * (e - 0.5), zoom: c.zoom + 0.1 * a * e };
+    case 'rise':
+      return { ...c, tilt: Math.min(MAX_TILT, (c.tilt ?? 0) + 14 * a * e), zoom: c.zoom + 0.1 * a * e };
+    default:
+      return { ...c, zoom: c.zoom + DRIFT * a * e };
+  }
+}
+
+/** Flight length into scene `idx` (0 for a cut). */
+function flight(spans: ReturnType<typeof sceneSpans>, idx: number): { F: number; from: Camera | null; to: Camera } {
   const sp = spans[idx];
   const len = Math.max(0.5, sp.end - sp.start);
-  const prevCam = idx > 0 ? { center: spans[idx - 1].scene.camera.center, zoom: spans[idx - 1].scene.camera.zoom + DRIFT } : null;
-  return flightSeconds(len, prevCam ? flightBump(prevCam, sp.scene.camera) : 0);
+  const to = holdCam(sp.scene, 0);
+  if (idx === 0) return { F: flightSeconds(len), from: { ...to, zoom: to.zoom - 1.2 }, to };
+  if (sp.scene.transition === 'cut') return { F: 0, from: null, to };
+  const from = holdCam(spans[idx - 1].scene, 1);
+  return { F: flightSeconds(len, flightBump(from, to)), from, to };
+}
+
+/** Seconds into scene `idx` when the camera has landed. */
+function arrival(spans: ReturnType<typeof sceneSpans>, idx: number): number {
+  return flight(spans, idx).F;
 }
 
 /** Show the map arriving first; on short scenes bring the photo in early. */
@@ -51,20 +91,39 @@ function cameraAt(spans: ReturnType<typeof sceneSpans>, t: number): { cam: Camer
   const sp = spans[idx];
   const len = Math.max(0.5, sp.end - sp.start);
   const local = t - sp.start;
-  const target = sp.scene.camera;
-  const prevCam = idx > 0 ? { center: spans[idx - 1].scene.camera.center, zoom: spans[idx - 1].scene.camera.zoom + DRIFT } : null;
-  const F = flightSeconds(len, prevCam ? flightBump(prevCam, target) : 0);
-  const drift = DRIFT * clamp01((local - F) / Math.max(0.1, len - F));
-  if (idx === 0 || local >= F) {
-    // the first scene starts slightly wide and settles in
-    if (idx === 0 && local < F) {
-      const from = { center: target.center, zoom: target.zoom - 1.2 };
-      return { cam: fly(from, target, local / F), idx };
-    }
-    return { cam: { center: target.center, zoom: target.zoom + drift }, idx };
-  }
-  return { cam: fly(prevCam!, target, local / F), idx };
+  const { F, from, to } = flight(spans, idx);
+  if (from && local < F) return { cam: fly(from, to, local / F), idx };
+  return { cam: holdCam(sp.scene, (local - F) / Math.max(0.1, len - F)), idx };
 }
+
+// ---------- map ----------
+
+/** The satellite map, rotated and tilted like the camera. */
+const MapStage: React.FC<{ cam: Camera; W: number; H: number; tileUrl: string }> = ({ cam, W, H, tileUrl }) => {
+  const [SW, SH] = stageSize(cam, W, H);
+  if (SW === W && SH === H) return <TileMap cam={cam} W={W} H={H} tileUrl={tileUrl} />;
+  return (
+    <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#0d2b2f' }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: (W - SW) / 2,
+          top: (H - SH) / 2,
+          width: SW,
+          height: SH,
+          transform: stageTransform(cam),
+          transformOrigin: '50% 50%',
+        }}
+      >
+        <TileMap cam={{ center: cam.center, zoom: cam.zoom }} W={SW} H={SH} tileUrl={tileUrl} />
+      </div>
+      {/* a soft haze towards the horizon sells the 3D tilt */}
+      {(cam.tilt ?? 0) > 1 && (
+        <AbsoluteFill style={{ background: `linear-gradient(180deg, rgba(150,190,200,${Math.min(0.35, (cam.tilt ?? 0) / 90)}) 0%, rgba(0,0,0,0) 35%)` }} />
+      )}
+    </AbsoluteFill>
+  );
+};
 
 // ---------- overlays ----------
 
@@ -101,7 +160,10 @@ const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: 
 }) => {
   const { width: W, height: H } = useVideoConfig();
   const frame = Math.round(local * fps);
-  const s = (p: LngLat) => toScreen(p, cam, W, H);
+  const s = (p: LngLat): [number, number] => {
+    const [x, y] = warp(toScreen(p, cam, W, H), cam, W, H);
+    return [x, y];
+  };
   return (
     <AbsoluteFill>
       <svg width={W} height={H} style={{ position: 'absolute', overflow: 'visible' }}>
@@ -200,7 +262,7 @@ const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: 
                 transform: 'translateX(-50%) rotate(-2deg)',
                 background: color,
                 color: '#111',
-                fontFamily: FONT_TAG,
+                fontFamily: lookOf(props.story.style?.text).chip.font,
                 fontSize: 34,
                 padding: '6px 14px 4px',
                 whiteSpace: 'nowrap',
@@ -220,7 +282,7 @@ const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: 
 
 // ---------- text layers ----------
 
-const Chip: React.FC<{ text: string; color: string; size: number; delay: number; frame: number; fps: number; rot: number }> = ({
+const Chip: React.FC<{ text: string; color: string; size: number; delay: number; frame: number; fps: number; rot: number; look?: Look }> = ({
   text,
   color,
   size,
@@ -228,24 +290,22 @@ const Chip: React.FC<{ text: string; color: string; size: number; delay: number;
   frame,
   fps,
   rot,
+  look = LOOKS.poster,
 }) => {
   const p = spring({ frame: frame - delay, fps, config: { damping: 13, stiffness: 170 } });
   return (
     <div
       style={{
         display: 'inline-block',
-        background: color,
-        color: '#111',
-        fontFamily: FONT_TAG,
+        fontFamily: look.chip.font,
         fontSize: size,
         lineHeight: 1.05,
         padding: `${size * 0.16}px ${size * 0.34}px ${size * 0.1}px`,
-        textTransform: 'uppercase',
-        border: '5px solid #111',
-        boxShadow: '9px 9px 0 #111',
-        transform: `rotate(${rot}deg) scale(${p})`,
+        textTransform: look.chip.upper ? 'uppercase' : 'none',
         maxWidth: 920,
         textAlign: 'center',
+        ...look.chip.style(color),
+        transform: `rotate(${rot * look.chip.tilt}deg) scale(${p})`,
       }}
     >
       {text}
@@ -260,36 +320,72 @@ const isKey = (w: string, prev?: string) => {
   return !sentenceStart && /^\p{Lu}/u.test(c) && c.length > 1;
 };
 
-const Caption: React.FC<{ words: Word[]; t: number; fps: number }> = ({ words, t, fps }) => {
+const clean = (w: string) => w.replace(/[,.;:!?"“”]+$/g, '').replace(/^["“]/, '');
+
+const Caption: React.FC<{ words: Word[]; t: number; fps: number; look: Look; mode: CaptionMode }> = ({ words, t, fps, look, mode }) => {
   let i = -1;
   for (let k = 0; k < words.length; k++) if (t >= words[k].start - 0.02) i = k;
   if (i < 0) return null;
   const w = words[i];
   if (t > w.end + 0.6) return null; // pause: clear the caption
+  const c = look.caption;
+  if (mode === 'phrase') {
+    // groups of up to 4 words, broken at punctuation; the spoken word lights up
+    const groups: number[][] = [];
+    let cur: number[] = [];
+    words.forEach((x, k) => {
+      cur.push(k);
+      if (cur.length >= 4 || /[.!?,:;]$/.test(x.text) || (words[k + 1] && words[k + 1].start - x.end > 0.35)) {
+        groups.push(cur);
+        cur = [];
+      }
+    });
+    if (cur.length) groups.push(cur);
+    const g = groups.find((gr) => gr.includes(i)) ?? [i];
+    const since = (t - words[g[0]].start) * fps;
+    const pop = spring({ frame: since, fps, config: { damping: 14, stiffness: 220 }, from: 0.85, to: 1 });
+    const size = c.size * 0.62;
+    return (
+      <div style={{ position: 'absolute', bottom: SAFE.captionBottom, left: 70, right: 70, textAlign: 'center', transform: `scale(${pop})`, lineHeight: 1.1 }}>
+        {g.map((k) => {
+          const on = k === i;
+          const said = k <= i;
+          const key = isKey(words[k].text, words[k - 1]?.text);
+          return (
+            <span
+              key={k}
+              style={{
+                fontFamily: c.font,
+                fontSize: size,
+                textTransform: c.upper ? 'uppercase' : 'none',
+                color: on ? (key ? c.keyColor : COLORS.lime) : said ? '#fff' : 'rgba(255,255,255,.55)',
+                display: 'inline-block',
+                margin: `0 ${size * 0.12}px`,
+                transform: on ? 'scale(1.08)' : 'none',
+                ...c.style(on && key),
+              }}
+            >
+              {clean(words[k].text)}
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
   const since = (t - w.start) * fps;
   const pop = spring({ frame: since, fps, config: { damping: 11, stiffness: 260 }, from: 0.75, to: 1 });
   const key = isKey(w.text, words[i - 1]?.text);
-  const text = w.text.replace(/[,.;:!?"“”]+$/g, '').replace(/^["“]/, '');
+  const text = clean(w.text);
   return (
-    <div
-      style={{
-        position: 'absolute',
-        bottom: SAFE.captionBottom,
-        width: '100%',
-        textAlign: 'center',
-        transform: `scale(${pop})`,
-      }}
-    >
+    <div style={{ position: 'absolute', bottom: SAFE.captionBottom, width: '100%', textAlign: 'center', transform: `scale(${pop})` }}>
       <span
         style={{
-          fontFamily: FONT_CAPTION,
-          fontSize: text.length > 10 ? 120 : 150,
-          letterSpacing: 2,
-          color: key ? COLORS.lime : '#fff',
-          textTransform: 'uppercase',
-          WebkitTextStroke: '10px #111',
-          paintOrder: 'stroke fill',
-          textShadow: '0 8px 0 #111, 0 12px 30px rgba(0,0,0,.6)',
+          fontFamily: c.font,
+          fontSize: text.length > 10 ? c.size * 0.8 : c.size,
+          color: key ? c.keyColor : '#fff',
+          textTransform: c.upper ? 'uppercase' : 'none',
+          display: 'inline-block',
+          ...c.style(key),
         }}
       >
         {text}
@@ -314,8 +410,10 @@ const PhotoCard: React.FC<{ props: StoryProps; scene: Scene; local: number; len:
   const out = interpolate(local, [len - 0.35, len - 0.05], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   const src = /^https?:|^data:/.test(scene.photo.src) ? scene.photo.src : props.assetBase + scene.photo.src;
   const rot = idx % 2 ? 2.5 : -2.5;
+  if (frame < 0) return null; // not its moment yet
+  const fadeIn = interpolate(frame, [0, 6], [0, 1], { extrapolateRight: 'clamp' });
   return (
-    <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', opacity: out }}>
+    <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', opacity: out * fadeIn }}>
       <AbsoluteFill style={{ background: `rgba(5,15,18,${0.45 * p})` }} />
       <div
         style={{
@@ -351,7 +449,7 @@ function yearTop(props: StoryProps, scene: Scene, W: number, H: number): number 
   for (const top of YEAR_SLOTS) {
     // a pin's label sits ~80px above its dot and is ~21px wide per letter
     const hit = pins.some((pl) => {
-      const [x, y] = toScreen(pl.lngLat, scene.camera, W, H);
+      const [x, y] = warp(toScreen(pl.lngLat, scene.camera, W, H), scene.camera, W, H);
       const labelHalf = pl.name.length * 11 + 30;
       return Math.abs(x - W / 2) < halfW + labelHalf && y > top - 40 && y - 80 < top + YEAR_H;
     });
@@ -360,7 +458,7 @@ function yearTop(props: StoryProps, scene: Scene, W: number, H: number): number 
   return YEAR_SLOTS[0];
 }
 
-const YearStamp: React.FC<{ year: string; local: number; fps: number; top: number }> = ({ year, local, fps, top }) => {
+const YearStamp: React.FC<{ year: string; local: number; fps: number; top: number; font?: string }> = ({ year, local, fps, top, font = FONT_CAPTION }) => {
   const p = spring({ frame: (local - 0.2) * fps, fps, config: { damping: 15, stiffness: 120 } });
   return (
     <div
@@ -369,7 +467,7 @@ const YearStamp: React.FC<{ year: string; local: number; fps: number; top: numbe
         top,
         width: '100%',
         textAlign: 'center',
-        fontFamily: FONT_CAPTION,
+        fontFamily: font,
         fontSize: YEAR_H,
         lineHeight: 1,
         color: 'rgba(200,245,58,0.14)',
@@ -411,10 +509,10 @@ const SoundLayer: React.FC<{ props: StoryProps; spans: ReturnType<typeof sceneSp
   if (sfx) {
     spans.forEach((sp, i) => {
       if (i > 0) {
-        const a = spans[i - 1].scene.camera;
-        const b = sp.scene.camera;
-        const far = flightBump({ center: a.center, zoom: a.zoom + DRIFT }, b) > 0.3 || Math.abs(a.zoom - b.zoom) >= 2;
+        const { F, from, to } = flight(spans, i);
+        const far = !!from && F > 0 && (flightBump(from, to) > 0.3 || Math.abs(from.zoom - to.zoom) >= 2);
         if (far) cues.push({ at: sp.start, src: 'sfx/whoosh.wav', vol: 0.32 });
+        if (F === 0) cues.push({ at: sp.start, src: 'sfx/thump.wav', vol: 0.25 });
       }
       if (sp.scene.year) cues.push({ at: sp.start + 0.2, src: 'sfx/thump.wav', vol: 0.45 });
       if (sp.scene.photo?.src || sp.scene.song) {
@@ -519,10 +617,15 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
   const outroStart = props.timing.duration;
   const inOutro = t >= outroStart;
   const tagColor = COLORS[sp.scene.tagColor ?? 'lime'];
+  const look = lookOf(props.story.style?.text);
+  const capMode = props.story.style?.captions ?? 'pop';
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#0d2b2f' }}>
-      <TileMap cam={cam} W={W} H={H} tileUrl={props.tileUrl} />
+      <MapStage cam={cam} W={W} H={H} tileUrl={props.tileUrl} />
+      {sp.scene.transition === 'cut' && idx > 0 && local < 0.2 && (
+        <AbsoluteFill style={{ background: '#fff', opacity: 0.55 * (1 - local / 0.2) }} />
+      )}
       {/* legibility gradients */}
       <AbsoluteFill
         style={{
@@ -532,7 +635,7 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
       />
       {!inOutro && <Overlays props={props} scene={sp.scene} cam={cam} local={local} fps={fps} />}
       {!inOutro && sp.scene.year && !(sp.scene.song && !sp.scene.photo) && (
-        <YearStamp key={'y' + idx} year={sp.scene.year} local={local} fps={fps} top={yearTop(props, sp.scene, W, H)} />
+        <YearStamp key={'y' + idx} year={sp.scene.year} local={local} fps={fps} top={yearTop(props, sp.scene, W, H)} font={look.caption.font} />
       )}
       {!inOutro && <PhotoCard props={props} scene={sp.scene} local={local} len={len} fps={fps} idx={idx} land={arrival(spans, idx)} />}
       {!inOutro && sp.scene.song && !sp.scene.photo && (
@@ -542,22 +645,22 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
       {/* headline chips */}
       {!inOutro && sp.scene.tag && (
         <div style={{ position: 'absolute', top: SAFE.chipTop, width: '100%', textAlign: 'center' }}>
-          <Chip text={sp.scene.tag} color={tagColor} size={70} delay={2} frame={sceneFrame} fps={fps} rot={-2} />
+          <Chip text={sp.scene.tag} color={tagColor} size={70} delay={2} frame={sceneFrame} fps={fps} rot={-2} look={look} />
           {sp.scene.subtag && (
             <div style={{ marginTop: 26 }}>
-              <Chip text={sp.scene.subtag} color={COLORS.pink} size={40} delay={8} frame={sceneFrame} fps={fps} rot={1.5} />
+              <Chip text={sp.scene.subtag} color={COLORS.pink} size={40} delay={8} frame={sceneFrame} fps={fps} rot={1.5} look={look} />
             </div>
           )}
         </div>
       )}
 
-      {!inOutro && <Caption words={allWords} t={t} fps={fps} />}
+      {!inOutro && <Caption words={allWords} t={t} fps={fps} look={look} mode={capMode} />}
 
       {inOutro && (
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', background: 'rgba(5,15,18,.55)' }}>
-          <Chip text="Follow for more history" color={COLORS.lime} size={72} delay={0} frame={(t - outroStart) * fps} fps={fps} rot={-2} />
+          <Chip text="Follow for more history" color={COLORS.lime} size={72} delay={0} frame={(t - outroStart) * fps} fps={fps} rot={-2} look={look} />
           <div style={{ marginTop: 40 }}>
-            <Chip text={props.story.brand.handle} color={COLORS.white} size={52} delay={8} frame={(t - outroStart) * fps} fps={fps} rot={1.5} />
+            <Chip text={props.story.brand.handle} color={COLORS.white} size={52} delay={8} frame={(t - outroStart) * fps} fps={fps} rot={1.5} look={look} />
           </div>
         </AbsoluteFill>
       )}
@@ -611,6 +714,7 @@ export const CoverStill: React.FC<StoryProps> = (props) => {
   const sc = props.story.scenes[0];
   const words = (props.story.coverText || props.story.title).toUpperCase();
   const size = words.length > 26 ? 110 : words.length > 16 ? 130 : 160;
+  const look = lookOf(props.story.style?.text);
   return (
     <AbsoluteFill style={{ backgroundColor: '#0d2b2f' }}>
       {sc && <TileMap cam={{ center: sc.camera.center, zoom: sc.camera.zoom - 0.6 }} W={W} H={H} tileUrl={props.tileUrl} />}
@@ -619,21 +723,20 @@ export const CoverStill: React.FC<StoryProps> = (props) => {
       <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', padding: '0 70px', top: -120 }}>
         <div
           style={{
-            fontFamily: FONT_CAPTION,
             fontSize: size,
             lineHeight: 1.02,
             textAlign: 'center',
             color: '#fff',
             textTransform: 'uppercase',
-            WebkitTextStroke: '12px #111',
-            paintOrder: 'stroke fill',
-            textShadow: '0 10px 0 #111, 0 20px 50px rgba(0,0,0,.6)',
+            ...look.caption.style(false),
+            fontFamily: look.caption.font,
+            transform: 'none',
           }}
         >
           {words}
         </div>
         <div style={{ marginTop: 50 }}>
-          <Chip text={props.story.brand.handle} color={COLORS.lime} size={54} delay={-30} frame={0} fps={fps} rot={-2} />
+          <Chip text={props.story.brand.handle} color={COLORS.lime} size={54} delay={-30} frame={0} fps={fps} rot={-2} look={look} />
         </div>
       </AbsoluteFill>
     </AbsoluteFill>

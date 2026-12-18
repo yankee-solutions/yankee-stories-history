@@ -334,6 +334,28 @@ app.post(
   }),
 );
 
+// built-in music: original tracks made for this app, free to use
+const LIBRARY = [
+  { id: 'documentary-calm', title: 'Documentary Calm', mood: 'Warm piano and strings, thoughtful', file: 'documentary-calm.mp3' },
+  { id: 'coastal-taarab', title: 'Coastal Taarab', mood: 'Oud, qanun and frame drum, Swahili coast', file: 'coastal-taarab.mp3' },
+  { id: 'savanna-groove', title: 'Savanna Groove', mood: 'Kalimba and hand drums, upbeat African', file: 'savanna-groove.mp3' },
+  { id: 'mystery-pulse', title: 'Mystery Pulse', mood: 'Low drone and ticking clock, suspense', file: 'mystery-pulse.mp3' },
+  { id: 'uplift', title: 'Uplift', mood: 'Bright plucks and claps, positive', file: 'uplift.mp3' },
+];
+app.get('/api/music/library', (_req, res) => res.json(LIBRARY.map(({ file, ...t }) => ({ ...t, preview: `/music/${file}` }))));
+app.post(
+  '/api/projects/:id/music/library',
+  wrap((req) => {
+    const t = LIBRARY.find((x) => x.id === req.body?.id);
+    if (!t) throw Object.assign(new Error('Unknown track'), { status: 400 });
+    const dir = dirOf(String(req.params.id));
+    for (const old of fs.readdirSync(dir).filter((n) => /^music-.*\.(mp3|m4a|aac|wav|ogg)$/.test(n))) fs.rmSync(path.join(dir, old));
+    const name = `music-${t.id}.mp3`;
+    fs.copyFileSync(path.join(ROOT, 'public', 'music', t.file), path.join(dir, name));
+    return { src: name, title: t.title, credit: 'Original music made for StoryMaps, free to use' };
+  }),
+);
+
 // place search for the editor (OpenStreetMap Nominatim)
 app.get(
   '/api/geocode',
@@ -361,6 +383,7 @@ app.use('/files', async (req, _res, next) => {
 });
 app.use('/files', express.static(PROJECTS), (_req, res) => res.status(404).end());
 app.use('/fonts', express.static(path.join(ROOT, 'public', 'fonts')));
+app.use('/music', express.static(path.join(ROOT, 'public', 'music')));
 const web = path.join(ROOT, 'web', 'dist');
 app.use(express.static(web));
 app.get(/^\/(?!api|files|tiles).*/, (_req, res) => res.sendFile(path.join(web, 'index.html')));

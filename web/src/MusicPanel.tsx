@@ -1,11 +1,73 @@
 // Story-level sound: background music (auto-lowered under the voice) and effects.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+
+type LibTrack = { id: string; title: string; mood: string; preview: string };
 import type { Story } from '../../remotion/types';
 
 export function MusicPanel({ id, story, update }: { id: string; story: Story; update: (f: (s: Story) => void, structural?: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [lib, setLib] = useState<LibTrack[]>([]);
+  const [playing, setPlaying] = useState('');
+  const audio = useRef<HTMLAudioElement | null>(null);
   const m = story.music;
+  useEffect(() => {
+    fetch('/api/music/library')
+      .then((r) => r.json())
+      .then(setLib)
+      .catch(() => undefined);
+    return () => audio.current?.pause();
+  }, []);
+
+  function preview(t: LibTrack) {
+    audio.current?.pause();
+    if (playing === t.id) return setPlaying('');
+    audio.current = new Audio(t.preview);
+    audio.current.volume = 0.6;
+    audio.current.play();
+    audio.current.onended = () => setPlaying('');
+    setPlaying(t.id);
+  }
+
+  async function useTrack(t: LibTrack) {
+    setBusy(true);
+    setMsg('');
+    audio.current?.pause();
+    setPlaying('');
+    try {
+      const r = await fetch(`/api/projects/${id}/music/library`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: t.id }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error ?? 'Could not add the track');
+      update((s) => void (s.music = { volume: 0.22, duck: 0.35, start: 0, ...(s.music ?? {}), src: j.src, title: j.title, credit: j.credit, artist: undefined }), true);
+    } catch (e: any) {
+      setMsg(e.message);
+    }
+    setBusy(false);
+  }
+
+  const library = (
+    <div className="lib">
+      {lib.map((t) => {
+        const on = m?.src === `music-${t.id}.mp3`;
+        return (
+          <div key={t.id} className={'libtrack' + (on ? ' on' : '')}>
+            <button className="ghost icon small" onClick={() => preview(t)} title="Listen">
+              {playing === t.id ? '❚❚' : '▶'}
+            </button>
+            <div className="grow">
+              <div className="lt-title">{t.title}</div>
+              <div className="lt-mood">{t.mood}</div>
+            </div>
+            {on ? <span className="chip ok">In use</span> : (
+              <button className="small" disabled={busy} onClick={() => useTrack(t)}>
+                Use
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   async function upload(file: File) {
     setBusy(true);
@@ -28,8 +90,11 @@ export function MusicPanel({ id, story, update }: { id: string; story: Story; up
   return (
     <div className="card music">
       <h4>Music & sound</h4>
+      <div className="hint" style={{ marginBottom: 8 }}>Library: original tracks made for this app, free to use on any post.</div>
+      {library}
       {m?.src ? (
         <>
+          <h4>Current track</h4>
           <audio src={`/files/${id}/${m.src}`} controls style={{ width: '100%' }} />
           <label>
             Track name
@@ -51,19 +116,24 @@ export function MusicPanel({ id, story, update }: { id: string; story: Story; up
             Start the track at (seconds)
             <input type="number" min={0} step={1} value={m.start} onChange={(e) => set('start', Math.max(0, Number(e.target.value)))} />
           </label>
-          <button className="small ghost danger" onClick={() => update((s) => void delete s.music, true)}>
-            Remove music
-          </button>
+          <div className="row">
+            <label className="upload small">
+              {busy ? 'Uploading…' : '⤒ Upload instead'}
+              <input type="file" accept="audio/*" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            </label>
+            <button className="small ghost danger" onClick={() => update((s) => void delete s.music, true)}>
+              Remove music
+            </button>
+          </div>
         </>
       ) : (
         <>
-          <p className="muted small">
-            Optional. Use only music you have the rights to (your own, licensed, or public domain). For popular songs, it's usually safer to post
-            without music and add the song from TikTok's sound library.
+          <p className="hint" style={{ marginTop: 12 }}>
+            Or upload your own. Use only music you have the rights to. For popular songs, post without music and add the song from TikTok's sound library.
           </p>
-          <label className="pill ghost" style={{ display: 'inline-block', cursor: 'pointer' }}>
-            {busy ? 'Uploading…' : 'Upload music'}
-            <input type="file" accept="audio/*" hidden disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <label className="upload">
+            {busy ? 'Uploading…' : '⤒ Upload a track'}
+            <input type="file" accept="audio/*" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           </label>
         </>
       )}

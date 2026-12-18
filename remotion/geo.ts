@@ -61,5 +61,46 @@ export function fly(a: Camera, b: Camera, t: number): Camera {
   }
   const s = total > 0 ? done / total : e;
   const center = unproject([pa[0] + (pb[0] - pa[0]) * s, pa[1] + (pb[1] - pa[1]) * s]);
-  return { center, zoom: zoomAt(e) };
+  const lerp = (x = 0, y = 0) => x + (y - x) * e;
+  return { center, zoom: zoomAt(e), bearing: lerp(a.bearing, b.bearing), tilt: lerp(a.tilt, b.tilt) };
+}
+
+/** Perspective distance for the 3D tilt, in output pixels. */
+export const PERSPECTIVE = 1800;
+export const MAX_TILT = 32;
+
+/** CSS transform that turns the flat map stage into the camera's view (rotate, then tilt). */
+export const stageTransform = (cam: Camera) =>
+  `perspective(${PERSPECTIVE}px) rotateX(${Math.min(MAX_TILT, cam.tilt ?? 0)}deg) rotate(${cam.bearing ?? 0}deg)`;
+
+/**
+ * Where a point of the flat W x H map ends up on screen after the same
+ * rotation and tilt, so pins and labels stay upright and sharp.
+ * Returns [x, y, scale] (scale < 1 further away).
+ */
+export function warp(p: [number, number], cam: Camera, W: number, H: number): [number, number, number] {
+  const b = ((cam.bearing ?? 0) * Math.PI) / 180;
+  const t = (Math.min(MAX_TILT, cam.tilt ?? 0) * Math.PI) / 180;
+  let x = p[0] - W / 2;
+  let y = p[1] - H / 2;
+  if (b) [x, y] = [x * Math.cos(b) - y * Math.sin(b), x * Math.sin(b) + y * Math.cos(b)];
+  if (!t) return [x + W / 2, y + H / 2, 1];
+  const z = y * Math.sin(t);
+  const k = PERSPECTIVE / (PERSPECTIVE - z);
+  return [x * k + W / 2, y * Math.cos(t) * k + H / 2, k];
+}
+
+/** How big the flat map must be so a rotated/tilted view never shows its edges. */
+export function stageSize(cam: Camera, W: number, H: number): [number, number] {
+  const b = Math.abs(cam.bearing ?? 0);
+  const t = Math.min(MAX_TILT, cam.tilt ?? 0);
+  if (b < 0.01 && t < 0.01) return [W, H];
+  const rad = (t * Math.PI) / 180;
+  // distance up the flat map that reaches the top edge of the screen
+  const top = t > 0 ? ((H / 2) * PERSPECTIVE) / (PERSPECTIVE * Math.cos(rad) - (H / 2) * Math.sin(rad)) : H / 2;
+  const far = PERSPECTIVE / (PERSPECTIVE + top * Math.sin(rad)); // how small the far edge is drawn
+  const half = Math.hypot(W / 2 / far, top) * (b > 0.01 ? 1.05 : 1);
+  const w = b > 0.01 ? 2 * half : W / far + 40;
+  const h = b > 0.01 ? 2 * half : 2 * top + 40;
+  return [Math.ceil(w), Math.ceil(h)];
 }
