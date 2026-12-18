@@ -1,0 +1,15 @@
+# Quick update: reuse the last full image and swap in the app code.
+# Use when only app code, fonts or music changed (not Python or npm runtime deps).
+# Usage: docker build -f deploy/Dockerfile.update --build-arg BASE=storymaps:v2 -t storymaps:v3 .
+ARG BASE
+FROM ${BASE}
+WORKDIR /app
+COPY tsconfig.json package.json package-lock.json ./
+COPY remotion remotion
+COPY server server
+COPY voice voice
+COPY public public
+COPY web web
+COPY examples examples
+COPY data/pronunciations.json data/pron-ok.json /app/seed/
+RUN rm -rf web/dist && npx vite build web
