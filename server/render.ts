@@ -7,6 +7,7 @@ import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import type { Story, StoryProps, Timing } from '../remotion/types.js';
 import { DATA, PROJECTS, ROOT, SELF_URL } from './paths.js';
+import { ensureDir } from './sync.js';
 
 export type Log = (msg: string, progress?: number) => void;
 
@@ -87,6 +88,7 @@ const voiceKey = (s: Story, say: Record<string, Pron>) =>
   JSON.stringify({ v: s.voice, sp: s.speed, ps: s.pauses ?? 1.3, say, n: s.scenes.map((x) => [x.id, x.narration]) });
 
 export async function makeVoice(id: string, story: Story, log: Log): Promise<Timing> {
+  await ensureDir(`projects/${id}`);
   const dir = path.join(PROJECTS, id);
   const keyFile = path.join(dir, 'voice.key');
   const timingFile = path.join(dir, 'timing.json');
@@ -141,6 +143,7 @@ export function storyProps(id: string, story: Story, timing: Timing, withAudio: 
 }
 
 export async function renderVideo(id: string, story: Story, log: Log, opts: { scale?: number; frameRange?: [number, number]; out?: string } = {}): Promise<string> {
+  await ensureDir(`projects/${id}`);
   const timing = await makeVoice(id, story, log);
   log('Preparing video engine');
   const serveUrl = await getBundle();
@@ -233,6 +236,7 @@ export function postCaption(story: Story): string {
 
 /** Cover image + caption, saved in the project folder. */
 export async function postKit(id: string, story: Story): Promise<{ caption: string; cover: string }> {
+  await ensureDir(`projects/${id}`);
   const dir = path.join(PROJECTS, id);
   const timingFile = path.join(dir, 'timing.json');
   const timing: Timing = fs.existsSync(timingFile)

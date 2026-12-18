@@ -12,3 +12,6 @@ output/
 *.log
 .env
 __pycache__/
+deploy/build/
+deploy/worker/node_modules/
+deploy/worker/.wrangler/

@@ -5,6 +5,7 @@ import multer from 'multer';
 import type { Story } from '../remotion/types.js';
 import { getTile, mapProvider, savePhoto, searchPhotos } from './assets.js';
 import { PORT, PROJECTS, ROOT } from './paths.js';
+import { ensureLocal, restore, startSync } from './sync.js';
 import {
   addPronOk,
   checkPronunciations,
@@ -338,10 +339,16 @@ app.get('/tiles/:z/:x/:y', async (req, res) => {
   if (!buf) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=604800').type('image/jpeg').send(buf);
 });
+app.use('/files', async (req, _res, next) => {
+  await ensureLocal(path.join('projects', decodeURIComponent(req.path))).catch(() => false);
+  next();
+});
 app.use('/files', express.static(PROJECTS), (_req, res) => res.status(404).end());
 app.use('/fonts', express.static(path.join(ROOT, 'public', 'fonts')));
 const web = path.join(ROOT, 'web', 'dist');
 app.use(express.static(web));
 app.get(/^\/(?!api|files|tiles).*/, (_req, res) => res.sendFile(path.join(web, 'index.html')));
 
+await restore();
+startSync();
 app.listen(PORT, () => console.log(`StoryMaps running on http://localhost:${PORT}`));

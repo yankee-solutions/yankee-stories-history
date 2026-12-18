@@ -1,0 +1,10 @@
+node_modules
+.venv
+output
+data/projects
+data/tiles
+web/dist
+.git
+models/*.tmp
+deploy/worker/node_modules
+deploy/worker/.wrangler

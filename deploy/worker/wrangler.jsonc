@@ -1,0 +1,20 @@
+{
+  "name": "storymaps",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "App",
+      "image": "../../Dockerfile",
+      "image_build_context": "../..",
+      "instance_type": "standard-4",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "App" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["App"] }],
+  "r2_buckets": [{ "binding": "STORE", "bucket_name": "storymaps-data" }],
+  "vars": { "APP_USER": "yankee", "PUBLIC_URL": "https://storymaps.jafarfaiz8.workers.dev" }
+}
