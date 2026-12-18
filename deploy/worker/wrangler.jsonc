@@ -15,6 +15,5 @@
   ],
   "durable_objects": { "bindings": [{ "name": "APP", "class_name": "App" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["App"] }],
-  "r2_buckets": [{ "binding": "STORE", "bucket_name": "storymaps-data" }],
   "vars": { "APP_USER": "yankee", "PUBLIC_URL": "https://storymaps.jafarfaiz8.workers.dev" }
 }

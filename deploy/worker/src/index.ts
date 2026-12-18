@@ -8,7 +8,7 @@ import { Container, getContainer } from '@cloudflare/containers';
 
 interface Env {
   APP: DurableObjectNamespace<App>;
-  STORE: R2Bucket;
+  STORE?: R2Bucket;
   APP_USER: string;
   APP_PASSWORD: string;
   STORE_SECRET: string;
@@ -22,8 +22,8 @@ export class App extends Container<Env> {
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env);
     this.envVars = {
-      STORE_URL: `${env.PUBLIC_URL}/__store`,
-      STORE_SECRET: env.STORE_SECRET,
+      // without the R2 bucket the app still runs, but stories live only until it sleeps
+      ...(env.STORE ? { STORE_URL: `${env.PUBLIC_URL}/__store`, STORE_SECRET: env.STORE_SECRET } : {}),
       SELF_URL: 'http://localhost:8080',
       ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
     };
@@ -47,13 +47,14 @@ function authorised(req: Request, env: Env) {
 }
 
 async function store(req: Request, env: Env, key: string) {
+  if (!env.STORE) return new Response('storage not set up', { status: 503 });
   if (!same(req.headers.get('x-store-secret') ?? '', env.STORE_SECRET)) return new Response('no', { status: 403 });
   const url = new URL(req.url);
   if (req.method === 'GET' && url.searchParams.has('list')) {
     const out: { key: string; size: number }[] = [];
     let cursor: string | undefined;
     do {
-      const page = await env.STORE.list({ cursor, limit: 1000 });
+      const page = await env.STORE!.list({ cursor, limit: 1000 });
       for (const o of page.objects) out.push({ key: o.key, size: o.size });
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
@@ -61,15 +62,15 @@ async function store(req: Request, env: Env, key: string) {
   }
   if (!key) return new Response('key needed', { status: 400 });
   if (req.method === 'GET') {
-    const o = await env.STORE.get(key);
+    const o = await env.STORE!.get(key);
     return o ? new Response(o.body, { headers: { 'content-length': String(o.size) } }) : new Response('missing', { status: 404 });
   }
   if (req.method === 'PUT') {
-    await env.STORE.put(key, req.body);
+    await env.STORE!.put(key, req.body);
     return new Response('ok');
   }
   if (req.method === 'DELETE') {
-    await env.STORE.delete(key);
+    await env.STORE!.delete(key);
     return new Response('ok');
   }
   return new Response('method', { status: 405 });
@@ -88,8 +89,12 @@ export default {
       });
     }
     try {
-      return await getContainer(env.APP, 'main').fetch(req);
-    } catch (e) {
+      const res = await getContainer(env.APP, 'main').fetch(req);
+      if (res.status !== 503 || req.method !== 'GET' || url.pathname.startsWith('/api')) return res;
+    } catch {
+      /* fall through to the waking-up page */
+    }
+    {
       return new Response(
         '<meta http-equiv="refresh" content="8"><body style="font-family:sans-serif;background:#111;color:#eee;padding:40px">StoryMaps is waking up&hellip; this page refreshes by itself.</body>',
         { status: 503, headers: { 'content-type': 'text/html' } },
