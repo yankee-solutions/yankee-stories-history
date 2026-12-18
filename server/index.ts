@@ -5,7 +5,7 @@ import multer from 'multer';
 import type { Story } from '../remotion/types.js';
 import { getTile, mapProvider, savePhoto, searchPhotos } from './assets.js';
 import { PORT, PROJECTS, ROOT } from './paths.js';
-import { ensureLocal, restore, startSync } from './sync.js';
+import { ensureLocal, hasFile, restore, startSync } from './sync.js';
 import {
   addPronOk,
   checkPronunciations,
@@ -95,7 +95,23 @@ app.get(
       .map((d) => {
         const st = fs.statSync(path.join(PROJECTS, d, 'story.json'));
         const s = readStory(d);
-        return { id: d, title: s.title, updated: st.mtimeMs, hasVideo: fs.existsSync(path.join(PROJECTS, d, 'video.mp4')) };
+        let duration = 0;
+        try {
+          duration = JSON.parse(fs.readFileSync(path.join(PROJECTS, d, 'timing.json'), 'utf8')).duration ?? 0;
+        } catch {
+          /* not voiced yet */
+        }
+        return {
+          id: d,
+          title: s.title,
+          country: s.country,
+          updated: st.mtimeMs,
+          scenes: s.scenes.length,
+          duration,
+          hasVideo: hasFile(`projects/${d}/video.mp4`),
+          hasCover: hasFile(`projects/${d}/cover.jpg`),
+          thumb: s.scenes.find((x) => x.photo?.src)?.photo?.src,
+        };
       })
       .sort((a, b) => b.updated - a.updated);
     return list;

@@ -77,6 +77,12 @@ export async function restore() {
   console.log(`Restored ${n} files from storage, ${remote.size} large files on demand`);
 }
 
+/** Whether a file exists locally or is waiting in storage. */
+export function hasFile(rel: string) {
+  rel = rel.split(path.sep).join('/');
+  return fs.existsSync(path.join(DATA, rel)) || remote.has(rel);
+}
+
 /** Make sure a file under DATA is on disk, fetching it from storage if it was left there. */
 export async function ensureLocal(rel: string): Promise<boolean> {
   rel = rel.split(path.sep).join('/').replace(/^\/+/, '');

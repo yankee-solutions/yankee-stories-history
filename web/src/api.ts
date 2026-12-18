@@ -12,7 +12,7 @@ const json = (method: string, body?: unknown) => ({
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 
-export type ProjectRow = { id: string; title: string; updated: number; hasVideo: boolean };
+export type ProjectRow = { id: string; title: string; country?: string; updated: number; scenes: number; duration: number; hasVideo: boolean; hasCover: boolean; thumb?: string };
 export type Job = { id: string; status: 'running' | 'done' | 'error'; log: string[]; progress: number; error?: string };
 export type PhotoHit = { url: string; thumb: string; title: string; credit: string; license: string; page: string };
 

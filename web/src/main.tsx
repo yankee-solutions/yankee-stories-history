@@ -26,9 +26,10 @@ function App() {
     <>
       <header className="top">
         <a href="/" onClick={(e) => (e.preventDefault(), go('/'))} className="logo">
-          Story<span>Maps</span> Studio
+          <span className="mark">◆</span>
+          Story<span>Maps</span>
         </a>
-        <span className="muted">History videos on the map</span>
+        <span className="tagline">History videos on the map</span>
       </header>
       {m ? <Editor id={m[1]} key={m[1]} /> : <Home />}
     </>
