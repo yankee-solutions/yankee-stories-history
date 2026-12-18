@@ -239,7 +239,8 @@ button.ghost.danger:hover { border-color: rgba(255, 61, 127, .5); }
   .mapblock { grid-template-columns: 1fr; }
 }
 @media (max-width: 980px) {
-  .cols { grid-template-columns: 1fr; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .cols > * { min-width: 0; }
   .rail, .preview { position: static; max-height: none; }
   .scenes { flex-direction: row; overflow-x: auto; }
   .scene { min-width: 220px; }
@@ -284,6 +285,30 @@ button.ghost.danger:hover { border-color: rgba(255, 61, 127, .5); }
   .story-card .actions button { display: none; }
   .editor { padding: 0 12px 30px; }
   .ebar .saved { display: none; }
+  /* editor top bar: title on its own line, buttons share the row below */
+  .ebar { position: static; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
+  .ebar .title { order: -1; flex: 1 1 calc(100% - 110px); max-width: none; font-size: 16px; padding: 0 4px; }
+  .ebar > button.quiet { order: -2; }
+  .ebar .spacer { display: none; }
+  .ebar > button, .ebar > a.btn { flex: 1 1 auto; min-height: 38px; padding: 0 10px; font-size: 13px; }
+  .ebar .menu { flex: 0 0 auto; }
+  .ebar .menu .menu-pop { right: 0; left: auto; }
+  /* scenes: swipe a row of cards */
+  .scene { flex: 0 0 min(250px, 72vw); min-width: 0; }
+  .scene .narr { -webkit-line-clamp: 2; }
+  /* preview: a phone-sized player, centred */
+  .player-wrap { width: min(100%, 320px); margin: 0 auto; }
+  .tabs button { padding-left: 10px; padding-right: 10px; }
+  .looks { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pron, .pron.pron-check, .pron.postkit { width: calc(100vw - 20px); }
+  .postkit .kit { flex-direction: column; }
+  .modal { padding-top: 20px; }
+  .mapblock .picker { margin: 0 auto; }
+  .dropzone form.row { flex-wrap: wrap; }
+  .dropzone form.row input:not([type=file]) { flex: 1 1 100%; }
+  .dropzone form.row > * { flex: 1 1 auto; }
+  .item:has(label.tiny) { flex-wrap: wrap; }
+  .item:has(label.tiny) input.inline { flex: 1 1 100%; }
 }
 
 /* music library */
@@ -308,3 +333,7 @@ button.ghost.danger:hover { border-color: rgba(255, 61, 127, .5); }
 .lookcard.on { border-color: var(--lime); box-shadow: 0 0 0 1px var(--lime) inset; }
 .lookcard .sample { font-size: 19px; line-height: 1.05; white-space: nowrap; overflow: hidden; max-width: 100%; }
 .lookcard .lname { font-size: 11px; font-weight: 800; color: var(--muted); }
+
+/* phones: never let anything push the page wider than the screen */
+html, body { max-width: 100%; overflow-x: hidden; }
+img, video, canvas { max-width: 100%; }
