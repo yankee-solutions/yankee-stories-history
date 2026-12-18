@@ -7,8 +7,8 @@
   "containers": [
     {
       "class_name": "App",
-      "image": "../../Dockerfile",
-      "image_build_context": "../..",
+      // built from ../../Dockerfile and uploaded with deploy/push.sh
+      "image": "registry.cloudflare.com/bb86fa02a4b7e3365841b3845c85335f/storymaps:v1",
       "instance_type": "standard-4",
       "max_instances": 1
     }
