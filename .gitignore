@@ -1,0 +1,14 @@
+# dependencies & downloaded models (see README for setup)
+node_modules/
+.venv/
+models/
+web/dist/
+
+# generated per machine
+data/projects/
+data/tiles/
+data/say-test.*
+output/
+*.log
+.env
+__pycache__/

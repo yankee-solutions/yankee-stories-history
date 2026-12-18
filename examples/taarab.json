@@ -1,0 +1,354 @@
+{
+  "title": "Where Taarab Came From",
+  "country": "Kenya",
+  "voice": "am_michael",
+  "speed": 0.85,
+  "brand": {
+    "handle": "@yankeestories",
+    "accent": "#C8F53A"
+  },
+  "credits": "Imagery © Esri, Maxar, Earthstar Geographics · Photos: Wikimedia Commons · Music: original instrumental",
+  "coverText": "Where taarab came from",
+  "hashtags": [
+    "taarab",
+    "mombasa",
+    "zanzibar"
+  ],
+  "places": {
+    "oldtown": {
+      "name": "Mombasa Old Town",
+      "lngLat": [
+        39.6762,
+        -4.0587
+      ],
+      "color": "lime"
+    },
+    "how": {
+      "name": "House of Wonders",
+      "lngLat": [
+        39.1896,
+        -6.1609
+      ],
+      "color": "orange"
+    },
+    "malindi": {
+      "name": "Malindi, Stone Town",
+      "lngLat": [
+        39.1953,
+        -6.1562
+      ],
+      "color": "cyan"
+    },
+    "zanzibar": {
+      "name": "Zanzibar",
+      "lngLat": [
+        39.19,
+        -6.16
+      ],
+      "color": "orange"
+    },
+    "bombay": {
+      "name": "Bombay",
+      "lngLat": [
+        72.835,
+        18.94
+      ],
+      "color": "pink"
+    },
+    "dar": {
+      "name": "Dar es Salaam",
+      "lngLat": [
+        39.2804,
+        -6.8161
+      ],
+      "color": "cyan"
+    },
+    "mombasa": {
+      "name": "Mombasa",
+      "lngLat": [
+        39.668,
+        -4.043
+      ],
+      "color": "lime"
+    }
+  },
+  "shapes": {
+    "sea": {
+      "name": "Zanzibar to Bombay",
+      "kind": "route",
+      "color": "lime",
+      "dashed": true,
+      "coords": [
+        [
+          39.19,
+          -6.16
+        ],
+        [
+          48,
+          -2
+        ],
+        [
+          60,
+          8
+        ],
+        [
+          72.835,
+          18.94
+        ]
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "narration": "Long before gengetone, every Swahili wedding on the coast danced to one sound: taarab. But where did it come from? Legend says, a sultan's palace.",
+      "camera": {
+        "center": [
+          39.6762,
+          -4.0587
+        ],
+        "zoom": 15.2
+      },
+      "tag": "Where did taarab come from?",
+      "tagColor": "lime",
+      "pins": [
+        "oldtown"
+      ]
+    },
+    {
+      "id": "s2",
+      "narration": "Sultan Barghash ruled Zanzibar from 1870 to 1888. The story goes that he brought musicians from Egypt to play at his palace, the House of Wonders.",
+      "camera": {
+        "center": [
+          39.1896,
+          -6.1609
+        ],
+        "zoom": 16.8
+      },
+      "tag": "Sultan Barghash",
+      "subtag": "Ruled 1870–1888",
+      "tagColor": "orange",
+      "pins": [
+        "how"
+      ],
+      "photo": {
+        "src": "",
+        "caption": "The House of Wonders, Zanzibar",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s3",
+      "narration": "Oud, qanun, violin, flute and drums. Arab music, now living on an African island.",
+      "camera": {
+        "center": [
+          39.191,
+          -6.16
+        ],
+        "zoom": 16.2
+      },
+      "tag": "The Egyptian sound",
+      "tagColor": "pink",
+      "photo": {
+        "src": "",
+        "caption": "The oud, heart of the taarab band",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s4",
+      "narration": "In 1905, musicians in Zanzibar formed the Ikhwani Safaa club. Some sources say 1902. More than a hundred years later, it is still playing.",
+      "camera": {
+        "center": [
+          39.1953,
+          -6.1562
+        ],
+        "zoom": 16.4
+      },
+      "year": "1905",
+      "tag": "Ikhwani Safaa",
+      "subtag": "1905, or 1902?",
+      "tagColor": "cyan",
+      "pins": [
+        "malindi"
+      ]
+    },
+    {
+      "id": "s5",
+      "narration": "Then came Siti binti Saad, born around 1880 into a poor family in Zanzibar. She did something new. She sang taarab in Swahili, not Arabic, so ordinary people could sing along.",
+      "camera": {
+        "center": [
+          39.3,
+          -6.1
+        ],
+        "zoom": 10.4
+      },
+      "tag": "Siti binti Saad",
+      "subtag": "Sang in Swahili",
+      "tagColor": "lime",
+      "pins": [
+        "zanzibar"
+      ],
+      "photo": {
+        "src": "",
+        "caption": "Siti binti Saad and her musicians, about 1930",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s6",
+      "narration": "In 1928, she travelled with her band to Bombay in India to record for HMV. These were some of the first commercial Swahili records ever made, and they sold in the tens of thousands.",
+      "camera": {
+        "center": [
+          56.0,
+          6.6
+        ],
+        "zoom": 4.9
+      },
+      "year": "1928",
+      "tag": "Bombay, 1928",
+      "subtag": "First Swahili records",
+      "tagColor": "pink",
+      "pins": [
+        "zanzibar",
+        "bombay"
+      ],
+      "shapes": [
+        "sea"
+      ]
+    },
+    {
+      "id": "s7",
+      "narration": "Up the coast in Mombasa, taarab took its own turn. Small wedding bands with keyboards mixed in melodies from Indian films.",
+      "camera": {
+        "center": [
+          39.6762,
+          -4.0587
+        ],
+        "zoom": 15.6
+      },
+      "tag": "Mombasa style",
+      "subtag": "Indian film melodies",
+      "tagColor": "orange",
+      "pins": [
+        "oldtown"
+      ],
+      "photo": {
+        "src": "",
+        "caption": "A taarab orchestra in Zanzibar",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s8",
+      "narration": "Its king was Juma Bhalo of Mombasa's Old Town. For over 50 years he sang Swahili poems to Bollywood tunes, until he retired in 2007.",
+      "camera": {
+        "center": [
+          39.677,
+          -4.06
+        ],
+        "zoom": 16.6
+      },
+      "tag": "Juma Bhalo",
+      "subtag": "'Professor' Bhalo",
+      "tagColor": "lime",
+      "pins": [
+        "oldtown"
+      ]
+    },
+    {
+      "id": "s9",
+      "narration": "Then, in 1993, came Malika's Vidonge. It was a hit not just at the coast but across Kenya, filling halls in Nairobi.",
+      "camera": {
+        "center": [
+          39.668,
+          -4.043
+        ],
+        "zoom": 12.6
+      },
+      "year": "1993",
+      "tag": "The hit everyone knew",
+      "tagColor": "pink",
+      "song": {
+        "title": "Vidonge",
+        "artist": "Malika",
+        "year": "1993",
+        "label": "The 1993 hit"
+      }
+    },
+    {
+      "id": "s10",
+      "narration": "In the 1990s, Dar es Salaam took the lead, with modern taarab and the sharp-tongued mipasho of stars like Khadija Kopa.",
+      "camera": {
+        "center": [
+          39.2804,
+          -6.8161
+        ],
+        "zoom": 12.2
+      },
+      "tag": "Modern taarab",
+      "subtag": "Mipasho",
+      "tagColor": "cyan",
+      "pins": [
+        "dar"
+      ]
+    },
+    {
+      "id": "s11",
+      "narration": "From a sultan's palace to every Swahili wedding. Which taarab song takes you back? Drop it in the comments.",
+      "camera": {
+        "center": [
+          39.45,
+          -5.6
+        ],
+        "zoom": 7.8
+      },
+      "tag": "Your taarab classic?",
+      "tagColor": "lime",
+      "pins": [
+        "mombasa",
+        "zanzibar",
+        "dar"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "Wikipedia – Taarab",
+      "url": "https://en.wikipedia.org/wiki/Taarab"
+    },
+    {
+      "title": "Wikipedia – Barghash bin Said",
+      "url": "https://en.wikipedia.org/wiki/Barghash_bin_Said_of_Zanzibar"
+    },
+    {
+      "title": "Aramco World – The heart-moving sound of Zanzibar",
+      "url": "https://www.aramcoworld.com/articles/2025/the-heart-moving-sound-of-zanzibar"
+    },
+    {
+      "title": "Wikipedia – Siti binti Saad",
+      "url": "https://en.wikipedia.org/wiki/Siti_binti_Saad"
+    },
+    {
+      "title": "Afrodisc – East African shellac history",
+      "url": "https://afrodisc.com/east-africa/east-african-shellac-series/east-african-shellac-series-history/"
+    },
+    {
+      "title": "The Standard – Juma Bhalo obituary",
+      "url": "https://standardmedia.co.ke/amp/coast/article/2000108780/taarab-maestro-bhalo-succumbs-to-long-illness"
+    },
+    {
+      "title": "Paukwa – Malika, queen of taarab",
+      "url": "https://paukwa.or.ke/malika-the-queen-of-taarab-music"
+    },
+    {
+      "title": "NYU – Taarab chapter",
+      "url": "https://bpb-us-e1.wpmucdn.com/wp.nyu.edu/dist/4/23414/files/2022/01/sob-taarab-chapter-images-removed.pdf"
+    },
+    {
+      "title": "The Citizen – Classic taarab",
+      "url": "https://thecitizen.co.tz/tanzania/magazines/the-beat/classic-taarab-in-the-shadows-of-modernity-2503128"
+    }
+  ],
+  "pauses": 1.3
+}

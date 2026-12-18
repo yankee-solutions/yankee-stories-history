@@ -1,0 +1,379 @@
+{
+  "title": "The First Ferry in Mombasa",
+  "country": "Kenya",
+  "voice": "am_michael",
+  "speed": 0.85,
+  "brand": {
+    "handle": "@yankeestories",
+    "accent": "#C8F53A"
+  },
+  "credits": "Imagery © Esri, Maxar, Earthstar Geographics · Photos: Wikimedia Commons",
+  "places": {
+    "island": {
+      "name": "Mombasa Island",
+      "lngLat": [
+        39.665,
+        -4.047
+      ],
+      "color": "lime"
+    },
+    "likoni": {
+      "name": "Likoni",
+      "lngLat": [
+        39.656,
+        -4.09
+      ],
+      "color": "orange"
+    },
+    "ferry_n": {
+      "name": "Island side",
+      "lngLat": [
+        39.66559,
+        -4.0783
+      ],
+      "color": "cyan"
+    },
+    "ferry_s": {
+      "name": "Likoni side",
+      "lngLat": [
+        39.66277,
+        -4.08218
+      ],
+      "color": "orange"
+    },
+    "fort": {
+      "name": "Fort Jesus",
+      "lngLat": [
+        39.6795,
+        -4.0627
+      ],
+      "color": "pink"
+    },
+    "kilindini": {
+      "name": "Kilindini Harbour",
+      "lngLat": [
+        39.638,
+        -4.064
+      ],
+      "color": "cyan"
+    }
+  },
+  "shapes": {
+    "channel": {
+      "name": "Likoni Channel",
+      "kind": "area",
+      "color": "cyan",
+      "coords": [
+        [
+          39.656,
+          -4.0735
+        ],
+        [
+          39.66,
+          -4.074
+        ],
+        [
+          39.664,
+          -4.077
+        ],
+        [
+          39.666,
+          -4.0786
+        ],
+        [
+          39.67,
+          -4.0795
+        ],
+        [
+          39.674,
+          -4.079
+        ],
+        [
+          39.674,
+          -4.083
+        ],
+        [
+          39.67,
+          -4.0828
+        ],
+        [
+          39.666,
+          -4.0825
+        ],
+        [
+          39.6627,
+          -4.082
+        ],
+        [
+          39.66,
+          -4.081
+        ],
+        [
+          39.6575,
+          -4.079
+        ],
+        [
+          39.6565,
+          -4.076
+        ]
+      ]
+    },
+    "ferry": {
+      "name": "Ferry crossing",
+      "kind": "route",
+      "color": "lime",
+      "vessel": true,
+      "dashed": true,
+      "coords": [
+        [
+          39.66559,
+          -4.0783
+        ],
+        [
+          39.6643,
+          -4.0801
+        ],
+        [
+          39.66277,
+          -4.08218
+        ]
+      ]
+    },
+    "bridge": {
+      "name": "Floating bridge",
+      "kind": "route",
+      "color": "pink",
+      "coords": [
+        [
+          39.6583,
+          -4.0699
+        ],
+        [
+          39.6567,
+          -4.07252
+        ],
+        [
+          39.65571,
+          -4.07404
+        ],
+        [
+          39.65464,
+          -4.07573
+        ]
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "narration": "Every single day, around 300,000 people cross this narrow channel in Mombasa. But when did the first ferry cross it? The answer depends on who you ask.",
+      "camera": {
+        "center": [
+          39.6642,
+          -4.08
+        ],
+        "zoom": 16.0
+      },
+      "tag": "The first ferry?",
+      "tagColor": "lime",
+      "shapes": [
+        "ferry"
+      ]
+    },
+    {
+      "id": "s2",
+      "narration": "Mombasa is an island. If you want to go south, to Likoni, Diani or Kwale, you have to cross the Likoni channel.",
+      "camera": {
+        "center": [
+          39.664,
+          -4.064
+        ],
+        "zoom": 12.8
+      },
+      "tag": "Mombasa is an island",
+      "tagColor": "orange",
+      "pins": [
+        "island",
+        "likoni"
+      ],
+      "shapes": [
+        "channel"
+      ]
+    },
+    {
+      "id": "s3",
+      "narration": "Long before engines, fishermen crossed here in dugout canoes and small dhows, carrying people and their loads from shore to shore.",
+      "camera": {
+        "center": [
+          39.664,
+          -4.08
+        ],
+        "zoom": 15.2
+      },
+      "tag": "Before ferries",
+      "tagColor": "cyan",
+      "photo": {
+        "src": "",
+        "caption": "A Mombasa dhow today",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s4",
+      "narration": "Some records go back to 1914, during the First World War. A pontoon, pulled by a motorboat, carried British troops across to the mainland.",
+      "camera": {
+        "center": [
+          39.6642,
+          -4.0802
+        ],
+        "zoom": 16.6
+      },
+      "year": "1914",
+      "tag": "A pontoon & a motorboat",
+      "tagColor": "lime",
+      "pins": [
+        "ferry_n",
+        "ferry_s"
+      ]
+    },
+    {
+      "id": "s5",
+      "narration": "By 1926, a motorised ferry was running at Likoni, under a franchise from the Municipal Council of Mombasa.",
+      "camera": {
+        "center": [
+          39.6641,
+          -4.0803
+        ],
+        "zoom": 16.9
+      },
+      "year": "1926",
+      "tag": "First motor ferry",
+      "tagColor": "orange",
+      "shapes": [
+        "ferry"
+      ]
+    },
+    {
+      "id": "s6",
+      "narration": "But the year most books give is 1937, when Kenya Bus Services took over the crossing. One Likoni family even remembered the ferry running in 1931.",
+      "camera": {
+        "center": [
+          39.6642,
+          -4.08
+        ],
+        "zoom": 16.3
+      },
+      "year": "1937",
+      "tag": "Kenya Bus Services",
+      "subtag": "The date most books use",
+      "tagColor": "lime",
+      "shapes": [
+        "ferry"
+      ]
+    },
+    {
+      "id": "s7",
+      "narration": "Kenya Bus ran the ferries for decades. Then in 1989 it pulled out, and the government created Kenya Ferry Services to keep the crossing alive.",
+      "camera": {
+        "center": [
+          39.664,
+          -4.0805
+        ],
+        "zoom": 15.8
+      },
+      "year": "1989",
+      "tag": "Kenya Ferry Services",
+      "tagColor": "cyan",
+      "pins": [
+        "ferry_n",
+        "ferry_s"
+      ]
+    },
+    {
+      "id": "s8",
+      "narration": "Today, roughly 300,000 people and 6,000 vehicles make this trip every day. It is one of the busiest crossings in East Africa.",
+      "camera": {
+        "center": [
+          39.6642,
+          -4.0802
+        ],
+        "zoom": 16.6
+      },
+      "tag": "300,000 a day",
+      "tagColor": "lime",
+      "shapes": [
+        "ferry"
+      ],
+      "photo": {
+        "src": "",
+        "caption": "The Likoni ferry today",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s9",
+      "narration": "In December 2020, a floating footbridge opened just west of the ferry, at Liwatoni, to take pressure off the boats.",
+      "camera": {
+        "center": [
+          39.6605,
+          -4.077
+        ],
+        "zoom": 15.9
+      },
+      "year": "2020",
+      "tag": "Floating bridge",
+      "tagColor": "pink",
+      "shapes": [
+        "bridge",
+        "ferry"
+      ]
+    },
+    {
+      "id": "s10",
+      "narration": "So, was the first ferry in 1914, 1926, or 1937? Tell me in the comments, and follow for more Mombasa history.",
+      "camera": {
+        "center": [
+          39.664,
+          -4.07
+        ],
+        "zoom": 13.6
+      },
+      "tag": "1914? 1926? 1937?",
+      "tagColor": "lime",
+      "pins": [
+        "island",
+        "likoni"
+      ],
+      "shapes": [
+        "ferry"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "Likoni Ferry – Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/Likoni_Ferry"
+    },
+    {
+      "title": "Paukwa – Streets of Mombasa: Nyerere Avenue",
+      "url": "https://www.paukwa.or.ke/story-series/streetsofmombasa/nyerere-avenue/"
+    },
+    {
+      "title": "Friends of Mombasa – Kisauni/Nyali/Likoni",
+      "url": "https://www.friendsofmombasa.com/historic-areas-entry-exit-points/kisauni-nyali-likoni/"
+    },
+    {
+      "title": "National Museums of Kenya – Likoni Ferry",
+      "url": "https://museums.co.ke/likoni-ferry/"
+    },
+    {
+      "title": "Nation – Over 300,000 commuters diverted to the floating bridge",
+      "url": "https://nation.africa/kenya/counties/mombasa/over-300-000-commuters-diverted-to-the-floating-bridge-3343258"
+    },
+    {
+      "title": "The Standard – Return of chaos at Likoni ferry as floating bridge suspended",
+      "url": "https://www.standardmedia.co.ke/business/amp/coast/article/2001478183/return-of-chaos-at-likoni-ferry-as-floating-bridge-suspended"
+    }
+  ],
+  "pauses": 1.3
+}

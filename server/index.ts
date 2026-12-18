@@ -1,0 +1,347 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import multer from 'multer';
+import type { Story } from '../remotion/types.js';
+import { getTile, mapProvider, savePhoto, searchPhotos } from './assets.js';
+import { PORT, PROJECTS, ROOT } from './paths.js';
+import {
+  addPronOk,
+  checkPronunciations,
+  cleanPron,
+  makeVoice,
+  postKit,
+  readPronunciations,
+  readPronOk,
+  renderVideo,
+  sayTest,
+  storyProps,
+  writePronunciations,
+  type Pron,
+} from './render.js';
+import { writeStory } from './script.js';
+
+fs.mkdirSync(PROJECTS, { recursive: true });
+const app = express();
+app.use(express.json({ limit: '5mb' }));
+
+// ---------- storage ----------
+type Meta = { id: string; title: string; created: number; updated: number; status: string };
+const dirOf = (id: string) => {
+  if (!/^[a-z0-9-]+$/.test(id)) throw Object.assign(new Error('bad id'), { status: 400 });
+  return path.join(PROJECTS, id);
+};
+const readStory = (id: string): Story => JSON.parse(fs.readFileSync(path.join(dirOf(id), 'story.json'), 'utf8'));
+const writeStoryFile = (id: string, s: Story) => {
+  fs.mkdirSync(dirOf(id), { recursive: true });
+  fs.writeFileSync(path.join(dirOf(id), 'story.json'), JSON.stringify(s, null, 2));
+};
+const slug = (t: string) =>
+  (t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'story') +
+  '-' +
+  Date.now().toString(36).slice(-4);
+
+// ---------- jobs ----------
+type Job = { id: string; project: string; kind: string; status: 'running' | 'done' | 'error'; log: string[]; progress: number; error?: string };
+const jobs = new Map<string, Job>();
+function startJob(project: string, kind: string, fn: (log: (m: string, p?: number) => void) => Promise<void>): Job {
+  const job: Job = { id: Math.random().toString(36).slice(2, 10), project, kind, status: 'running', log: [], progress: 0 };
+  jobs.set(job.id, job);
+  const log = (m: string, p?: number) => {
+    if (job.log[job.log.length - 1] !== m) job.log.push(m);
+    if (p !== undefined) job.progress = p;
+  };
+  fn(log)
+    .then(() => {
+      job.status = 'done';
+      job.progress = 1;
+    })
+    .catch((e) => {
+      console.error(e);
+      job.status = 'error';
+      job.error = String(e?.message ?? e);
+    });
+  return job;
+}
+// one render at a time keeps the machine responsive
+let queue: Promise<unknown> = Promise.resolve();
+const serial = <T>(fn: () => Promise<T>) => {
+  const p = queue.then(fn, fn);
+  queue = p.catch(() => undefined);
+  return p;
+};
+
+// ---------- API ----------
+const wrap =
+  (fn: (req: express.Request, res: express.Response) => Promise<unknown> | unknown) =>
+  (req: express.Request, res: express.Response) =>
+    Promise.resolve(fn(req, res))
+      .then((out) => {
+        if (!res.headersSent && out !== undefined) res.json(out);
+      })
+      .catch((e) => res.status(e.status ?? 500).json({ error: String(e.message ?? e) }));
+
+app.get('/api/config', (_req, res) =>
+  res.json({ claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN), mapCredit: mapProvider().credit }),
+);
+
+app.get(
+  '/api/projects',
+  wrap(() => {
+    const list = fs
+      .readdirSync(PROJECTS)
+      .filter((d) => fs.existsSync(path.join(PROJECTS, d, 'story.json')))
+      .map((d) => {
+        const st = fs.statSync(path.join(PROJECTS, d, 'story.json'));
+        const s = readStory(d);
+        return { id: d, title: s.title, updated: st.mtimeMs, hasVideo: fs.existsSync(path.join(PROJECTS, d, 'video.mp4')) };
+      })
+      .sort((a, b) => b.updated - a.updated);
+    return list;
+  }),
+);
+
+// new project: Claude researches + writes the script
+app.post(
+  '/api/projects',
+  wrap((req, res) => {
+    const { topic, country = 'Kenya', notes = '', handle = '@yankeestories' } = req.body ?? {};
+    if (!topic) return res.status(400).json({ error: 'Give a topic' });
+    const id = slug(topic);
+    fs.mkdirSync(dirOf(id), { recursive: true });
+    const job = startJob(id, 'script', async (log) => {
+      const story = await writeStory({ topic, country, notes, handle }, log);
+      // find a free-licence photo for every scene that asks for one
+      const queries = story._photoQueries;
+      delete (story as Partial<typeof story>)._photoQueries;
+      for (const sc of story.scenes) {
+        const q = queries[sc.id];
+        if (!q || !sc.photo) continue;
+        log(`Finding a photo: ${q}`);
+        try {
+          const hit = (await searchPhotos(q, 1))[0];
+          if (hit) {
+            sc.photo.src = await savePhoto(dirOf(id), hit.url);
+            sc.photo.credit = hit.credit;
+          } else delete sc.photo;
+        } catch {
+          delete sc.photo;
+        }
+      }
+      writeStoryFile(id, story);
+    });
+    res.json({ id, job: job.id });
+  }),
+);
+
+// import a ready-made story JSON
+app.post(
+  '/api/projects/import',
+  wrap((req, res) => {
+    const story = req.body as Story;
+    if (!story?.scenes?.length) return res.status(400).json({ error: 'Not a story file' });
+    const id = slug(story.title ?? 'story');
+    writeStoryFile(id, story);
+    res.json({ id });
+  }),
+);
+
+app.get('/api/projects/:id', wrap((req) => readStory(String(req.params.id))));
+app.put(
+  '/api/projects/:id',
+  wrap((req) => {
+    writeStoryFile(String(req.params.id), req.body as Story);
+    return { ok: true };
+  }),
+);
+app.delete(
+  '/api/projects/:id',
+  wrap((req) => {
+    fs.rmSync(dirOf(String(req.params.id)), { recursive: true, force: true });
+    return { ok: true };
+  }),
+);
+
+// timing for the live preview (makes the voice if needed)
+app.post(
+  '/api/projects/:id/voice',
+  wrap((req, res) => {
+    const id = String(req.params.id);
+    const job = startJob(id, 'voice', (log) => serial(() => makeVoice(id, readStory(id), log)).then(() => undefined));
+    res.json({ job: job.id });
+  }),
+);
+app.get(
+  '/api/projects/:id/preview-props',
+  wrap((req) => {
+    const id = String(req.params.id);
+    const story = readStory(id);
+    const tf = path.join(dirOf(id), 'timing.json');
+    const has = fs.existsSync(tf);
+    // without a voice yet, estimate ~2.6 words/second so the preview still plays
+    let t = 0;
+    const timing = has
+      ? JSON.parse(fs.readFileSync(tf, 'utf8'))
+      : {
+          duration: 0,
+          scenes: story.scenes.map((s) => {
+            const words = s.narration.split(/\s+/).filter(Boolean);
+            const start = t;
+            const ws = words.map((w, i) => ({ text: w, start: start + i / 2.6, end: start + (i + 1) / 2.6 }));
+            t += Math.max(2, words.length / 2.6) + 0.25;
+            return { id: s.id, start, end: t - 0.25, words: ws };
+          }),
+        };
+    if (!has) timing.duration = t;
+    const props = storyProps(id, story, timing, has);
+    // the browser preview loads files relative to this page
+    return { ...props, audioSrc: has ? `/files/${id}/narration.wav?k=${Date.now()}` : null, tileUrl: '/tiles/{z}/{x}/{y}', assetBase: `/files/${id}/`, voiced: has };
+  }),
+);
+
+app.post(
+  '/api/projects/:id/render',
+  wrap((req, res) => {
+    const id = String(req.params.id);
+    const job = startJob(id, 'render', (log) =>
+      serial(() => {
+        log('Waiting for render slot');
+        return renderVideo(id, readStory(id), log);
+      }).then(() => undefined),
+    );
+    res.json({ job: job.id });
+  }),
+);
+
+// pronunciations shared by every story
+app.get('/api/pronunciations', (_req, res) => res.json(readPronunciations()));
+app.put(
+  '/api/pronunciations',
+  wrap((req) => {
+    const clean: Record<string, Pron> = {};
+    for (const [k, v] of Object.entries(req.body ?? {})) {
+      const p = cleanPron(v);
+      if (k.trim() && p) clean[k.trim().slice(0, 60)] = p;
+    }
+    writePronunciations(clean);
+    return clean;
+  }),
+);
+// words someone checked and said already sound right
+app.get('/api/pronunciations/ok', (_req, res) => res.json(readPronOk()));
+app.post(
+  '/api/pronunciations/ok',
+  wrap((req) => {
+    addPronOk(Array.isArray(req.body?.words) ? req.body.words : []);
+    return { ok: true };
+  }),
+);
+// words in this story the voice will probably say wrong
+app.get('/api/projects/:id/pron-check', wrap((req) => checkPronunciations(readStory(String(req.params.id)))));
+
+let sayBusy: Promise<unknown> = Promise.resolve();
+app.post(
+  '/api/say',
+  wrap(async (req, res) => {
+    const text = String(req.body?.text ?? '').slice(0, 300);
+    const voice = String(req.body?.voice ?? 'am_michael');
+    if (!/^[a-z]{2}_[a-z]+$/.test(voice)) throw Object.assign(new Error('bad voice'), { status: 400 });
+    const use: Record<string, Pron> = {};
+    for (const [k, v] of Object.entries(req.body?.use ?? {})) {
+      const p = cleanPron(v);
+      if (p) use[k] = p;
+    }
+    const run = sayBusy.then(() => sayTest(text, voice, use, !!req.body?.raw));
+    sayBusy = run.catch(() => undefined);
+    const file = await run;
+    res.type('audio/wav').send(fs.readFileSync(file));
+  }),
+);
+
+app.get('/api/jobs/:id', (req, res) => {
+  const j = jobs.get(req.params.id);
+  if (!j) return res.status(404).json({ error: 'No such job' });
+  res.json(j);
+});
+
+// photos
+app.get(
+  '/api/photos/search',
+  wrap((req) => searchPhotos(String(req.query.q ?? ''), 12)),
+);
+app.post(
+  '/api/projects/:id/photos/fetch',
+  wrap(async (req) => ({ src: await savePhoto(dirOf(String(req.params.id)), String(req.body.url)) })),
+);
+const upload = multer({ limits: { fileSize: 20 * 1024 * 1024 } });
+app.post(
+  '/api/projects/:id/photos/upload',
+  upload.single('file'),
+  wrap((req) => {
+    const f = req.file;
+    if (!f || !/^image\//.test(f.mimetype)) throw Object.assign(new Error('Upload an image'), { status: 400 });
+    const ext = f.mimetype.includes('png') ? 'png' : 'jpg';
+    const name = `photos/up-${Date.now().toString(36)}.${ext}`;
+    fs.mkdirSync(path.join(dirOf(String(req.params.id)), 'photos'), { recursive: true });
+    fs.writeFileSync(path.join(dirOf(String(req.params.id)), name), f.buffer);
+    return { src: name };
+  }),
+);
+
+// cover image + post caption
+let kitBusy: Promise<unknown> = Promise.resolve();
+app.post(
+  '/api/projects/:id/postkit',
+  wrap(async (req) => {
+    const id = String(req.params.id);
+    const run = kitBusy.then(() => postKit(id, readStory(id)));
+    kitBusy = run.catch(() => undefined);
+    return run;
+  }),
+);
+
+// background music for a story (the user must have the rights to use it)
+const musicUpload = multer({ limits: { fileSize: 40 * 1024 * 1024 } });
+app.post(
+  '/api/projects/:id/music',
+  musicUpload.single('file'),
+  wrap((req) => {
+    const f = req.file;
+    const ext = (f?.originalname.match(/\.(mp3|m4a|aac|wav|ogg)$/i)?.[1] ?? '').toLowerCase();
+    if (!f || !(/^audio\//.test(f.mimetype) || ext)) throw Object.assign(new Error('Upload an audio file (mp3, m4a, wav, ogg)'), { status: 400 });
+    const dir = dirOf(String(req.params.id));
+    for (const old of fs.readdirSync(dir).filter((n) => /^music-.*\.(mp3|m4a|aac|wav|ogg)$/.test(n))) fs.rmSync(path.join(dir, old));
+    const name = `music-${Date.now().toString(36)}.${ext || (f.mimetype.includes('wav') ? 'wav' : f.mimetype.includes('ogg') ? 'ogg' : 'mp3')}`;
+    fs.writeFileSync(path.join(dir, name), f.buffer);
+    return { src: name };
+  }),
+);
+
+// place search for the editor (OpenStreetMap Nominatim)
+app.get(
+  '/api/geocode',
+  wrap(async (req) => {
+    const u = new URL('https://nominatim.openstreetmap.org/search');
+    u.searchParams.set('q', String(req.query.q ?? ''));
+    u.searchParams.set('format', 'json');
+    u.searchParams.set('limit', '6');
+    const r = await fetch(u, { headers: { 'User-Agent': 'storymaps/1.0 (history video tool)' } });
+    if (!r.ok) throw new Error('Place search failed');
+    return ((await r.json()) as any[]).map((p) => ({ name: p.display_name, lngLat: [Number(p.lon), Number(p.lat)] }));
+  }),
+);
+
+// ---------- files, tiles, app ----------
+app.get('/tiles/:z/:x/:y', async (req, res) => {
+  const [z, x, y] = [req.params.z, req.params.x, req.params.y].map(Number);
+  const buf = await getTile(z, x, y);
+  if (!buf) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=604800').type('image/jpeg').send(buf);
+});
+app.use('/files', express.static(PROJECTS), (_req, res) => res.status(404).end());
+app.use('/fonts', express.static(path.join(ROOT, 'public', 'fonts')));
+const web = path.join(ROOT, 'web', 'dist');
+app.use(express.static(web));
+app.get(/^\/(?!api|files|tiles).*/, (_req, res) => res.sendFile(path.join(web, 'index.html')));
+
+app.listen(PORT, () => console.log(`StoryMaps running on http://localhost:${PORT}`));

@@ -1,0 +1,45 @@
+{
+  "Diani": "Diyani",
+  "Kwale": "Kwahleh",
+  "Likoni": "Leekoni",
+  "taarab": {
+    "ipa": "tˈɑːɹʌb",
+    "hint": "TAA-rab"
+  },
+  "Ikhwani": {
+    "ipa": "ihwˈɑːni",
+    "hint": "i-KHWAH-ni"
+  },
+  "Safaa": {
+    "ipa": "sɑfˈɑː",
+    "hint": "sa-FAA"
+  },
+  "Siti": {
+    "ipa": "sˈiːti",
+    "hint": "SI-ti"
+  },
+  "Mombasa": {
+    "ipa": "moʊmbˈɑːsɑ",
+    "hint": "mom-BAH-sa"
+  },
+  "Malika": {
+    "ipa": "mɑlˈiːkɑ",
+    "hint": "ma-LI-ka"
+  },
+  "Vidonge": {
+    "ipa": "vidˈoʊŋɡeɪ",
+    "hint": "vi-DOHN-geh"
+  },
+  "Khadija": {
+    "ipa": "hɑdˈiːdʒɑ",
+    "hint": "kha-DI-ja"
+  },
+  "gengetone": {
+    "ipa": "ɡˈɛŋɡɛtoʊn",
+    "hint": "GEN-geh-tone"
+  },
+  "qanun": {
+    "ipa": "kɑnˈuːn",
+    "hint": "ka-NOON"
+  }
+}

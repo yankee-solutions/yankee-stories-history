@@ -1,0 +1,433 @@
+{
+  "title": "How Jumia Started in Kenya",
+  "country": "Kenya",
+  "voice": "am_michael",
+  "speed": 0.85,
+  "brand": {
+    "handle": "@yankeestories",
+    "accent": "#C8F53A"
+  },
+  "credits": "Imagery © Esri, Maxar, Earthstar Geographics · Photos: Wikimedia Commons · Not affiliated with Jumia",
+  "places": {
+    "nairobi": {
+      "name": "Nairobi",
+      "lngLat": [
+        36.8219,
+        -1.2864
+      ],
+      "color": "lime"
+    },
+    "lagos": {
+      "name": "Lagos",
+      "lngLat": [
+        3.3792,
+        6.5244
+      ],
+      "color": "orange"
+    },
+    "cairo": {
+      "name": "Cairo",
+      "lngLat": [
+        31.2357,
+        30.0444
+      ],
+      "color": "cyan"
+    },
+    "nyse": {
+      "name": "NYSE",
+      "lngLat": [
+        -74.0112,
+        40.7069
+      ],
+      "color": "pink"
+    }
+  },
+  "shapes": {
+    "hop": {
+      "name": "Lagos to Nairobi",
+      "kind": "route",
+      "color": "lime",
+      "dashed": true,
+      "coords": [
+        [
+          3.3792,
+          6.5244
+        ],
+        [
+          20.5,
+          4.2
+        ],
+        [
+          36.8219,
+          -1.2864
+        ]
+      ]
+    },
+    "kenya": {
+      "name": "Kenya",
+      "kind": "area",
+      "color": "lime",
+      "coords": [
+        [
+          33.91,
+          0.1
+        ],
+        [
+          33.933,
+          -1
+        ],
+        [
+          37.673,
+          -3.061
+        ],
+        [
+          37.608,
+          -3.52
+        ],
+        [
+          39.478,
+          -4.892
+        ],
+        [
+          40.419,
+          -3.086
+        ],
+        [
+          41.718,
+          -1.803
+        ],
+        [
+          40.993,
+          -0.834
+        ],
+        [
+          40.989,
+          2.828
+        ],
+        [
+          41.907,
+          3.983
+        ],
+        [
+          41.169,
+          3.943
+        ],
+        [
+          40.76,
+          4.285
+        ],
+        [
+          39.87,
+          3.875
+        ],
+        [
+          39.544,
+          3.398
+        ],
+        [
+          38.539,
+          3.654
+        ],
+        [
+          38.13,
+          3.606
+        ],
+        [
+          36.845,
+          4.447
+        ],
+        [
+          36.041,
+          4.448
+        ],
+        [
+          35.934,
+          4.62
+        ],
+        [
+          34.388,
+          4.61
+        ],
+        [
+          33.988,
+          4.234
+        ],
+        [
+          34.088,
+          3.861
+        ],
+        [
+          34.463,
+          3.669
+        ],
+        [
+          34.456,
+          3.182
+        ],
+        [
+          34.954,
+          2.472
+        ],
+        [
+          34.992,
+          1.666
+        ],
+        [
+          34.794,
+          1.415
+        ],
+        [
+          34.805,
+          1.231
+        ],
+        [
+          34.522,
+          1.102
+        ],
+        [
+          33.91,
+          0.1
+        ]
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "narration": "In 2013, an online shop opened in Nairobi with just three employees. Today it delivers to every county in Kenya. This is how Jumia started.",
+      "camera": {
+        "center": [
+          36.8219,
+          -1.2864
+        ],
+        "zoom": 15.0
+      },
+      "tag": "How Jumia started",
+      "tagColor": "lime",
+      "pins": [
+        "nairobi"
+      ]
+    },
+    {
+      "id": "s2",
+      "narration": "The story begins in Lagos, Nigeria, in 2012. A German startup builder called Rocket Internet backed a new online store for Africa. Its name was Jumia.",
+      "camera": {
+        "center": [
+          3.3792,
+          6.5244
+        ],
+        "zoom": 11.8
+      },
+      "year": "2012",
+      "tag": "Lagos, Nigeria",
+      "subtag": "Backed by Rocket Internet",
+      "tagColor": "orange",
+      "pins": [
+        "lagos"
+      ],
+      "photo": {
+        "src": "",
+        "caption": "Lagos, where Jumia began",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s3",
+      "narration": "A year later, Jumia crossed the continent to Kenya. Some reports say it launched in March 2013. Jumia's own page says May.",
+      "camera": {
+        "center": [
+          20.0,
+          2.6
+        ],
+        "zoom": 3.55
+      },
+      "year": "2013",
+      "tag": "Lagos → Nairobi",
+      "subtag": "March or May 2013?",
+      "tagColor": "lime",
+      "pins": [
+        "lagos",
+        "nairobi"
+      ],
+      "shapes": [
+        "hop"
+      ]
+    },
+    {
+      "id": "s4",
+      "narration": "According to the company, the Kenyan team started with just three employees, selling phones, electronics and fashion online.",
+      "camera": {
+        "center": [
+          36.8219,
+          -1.2864
+        ],
+        "zoom": 14.2
+      },
+      "tag": "3 employees",
+      "subtag": "According to Jumia",
+      "tagColor": "cyan",
+      "pins": [
+        "nairobi"
+      ]
+    },
+    {
+      "id": "s5",
+      "narration": "Back then, many Kenyans did not trust paying online. So Jumia let shoppers pay cash when the package arrived. Pay on delivery.",
+      "camera": {
+        "center": [
+          36.817,
+          -1.284
+        ],
+        "zoom": 15.4
+      },
+      "tag": "Pay on delivery",
+      "tagColor": "orange"
+    },
+    {
+      "id": "s6",
+      "narration": "Delivery was slow. Jumia says an order could take about a week to arrive. Today, it says one to five days.",
+      "camera": {
+        "center": [
+          36.825,
+          -1.29
+        ],
+        "zoom": 14.6
+      },
+      "tag": "About a week",
+      "subtag": "Now 1–5 days",
+      "tagColor": "lime",
+      "photo": {
+        "src": "",
+        "caption": "A boda boda in Nairobi",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s7",
+      "narration": "In 2016, Rocket Internet's African shops were brought together under one name, Jumia. Investors valued it at about $1 billion. It was called Africa's first startup unicorn.",
+      "camera": {
+        "center": [
+          20.0,
+          21.0
+        ],
+        "zoom": 3.2
+      },
+      "year": "2016",
+      "tag": "Africa's first unicorn?",
+      "subtag": "Valued at about $1 billion",
+      "tagColor": "pink",
+      "pins": [
+        "lagos",
+        "nairobi",
+        "cairo"
+      ]
+    },
+    {
+      "id": "s8",
+      "narration": "On April 12th, 2019, Jumia listed on the New York Stock Exchange at $14.50 a share. On its first day, the price jumped by more than 70 percent.",
+      "camera": {
+        "center": [
+          -74.0112,
+          40.7069
+        ],
+        "zoom": 16.4
+      },
+      "year": "2019",
+      "tag": "NYSE: JMIA",
+      "subtag": "Listed at $14.50",
+      "tagColor": "pink",
+      "pins": [
+        "nyse"
+      ],
+      "photo": {
+        "src": "",
+        "caption": "The New York Stock Exchange",
+        "credit": ""
+      }
+    },
+    {
+      "id": "s9",
+      "narration": "Not everything worked. In December 2023, Jumia shut down food delivery in seven countries, including Kenya, to focus on shopping.",
+      "camera": {
+        "center": [
+          36.8219,
+          -1.2864
+        ],
+        "zoom": 13.2
+      },
+      "year": "2023",
+      "tag": "Food delivery ends",
+      "tagColor": "orange",
+      "pins": [
+        "nairobi"
+      ]
+    },
+    {
+      "id": "s10",
+      "narration": "Jumia says it now has more than 300 pickup stations, in over 100 towns, across all 47 counties. And it says about 60 percent of its Kenyan orders now come from rural areas.",
+      "camera": {
+        "center": [
+          37.9,
+          0.3
+        ],
+        "zoom": 5.9
+      },
+      "tag": "All 47 counties",
+      "subtag": "Company figures, 2025",
+      "tagColor": "lime",
+      "shapes": [
+        "kenya"
+      ],
+      "pins": [
+        "nairobi"
+      ]
+    },
+    {
+      "id": "s11",
+      "narration": "From three people in Nairobi to the whole country. Did you place your first online order on Jumia? Tell us below.",
+      "camera": {
+        "center": [
+          36.8219,
+          -1.2864
+        ],
+        "zoom": 12.4
+      },
+      "tag": "Your first order?",
+      "tagColor": "lime",
+      "pins": [
+        "nairobi"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "Wikipedia – Jumia",
+      "url": "https://en.wikipedia.org/wiki/Jumia"
+    },
+    {
+      "title": "TechMoran (Jan 2013)",
+      "url": "https://techmoran.com/2013/01/22/rocket-internet-finally-launches-its-amazon-clone-in-kenya-after-hellofood-co-ke/"
+    },
+    {
+      "title": "KahawaTungu",
+      "url": "https://kahawatungu.com/jumia-kenya-here-to-change-your-online-shopping-experience/"
+    },
+    {
+      "title": "TechCrunch – IPO",
+      "url": "https://techcrunch.com/2019/04/12/african-e-commerce-startup-jumias-shares-open-at-14-50-in-nyse-ipo/"
+    },
+    {
+      "title": "Quartz",
+      "url": "https://qz.com/africa/1592421"
+    },
+    {
+      "title": "TechCrunch – food delivery exit",
+      "url": "https://techcrunch.com/2023/12/14/jumia-discontinues-food-delivery-across-seven-markets-shifts-focus-to-expanding-physical-goods-business"
+    },
+    {
+      "title": "Capital FM – rural Kenya report",
+      "url": "https://www.capitalfm.co.ke/business/2025/11/rural-kenya-drives-60pc-of-online-purchases-as-e-commerce-expands-jumia-report-shows"
+    }
+  ],
+  "pauses": 1.3
+}
