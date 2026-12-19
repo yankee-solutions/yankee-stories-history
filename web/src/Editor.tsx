@@ -208,8 +208,8 @@ export function Editor({ id }: { id: string }) {
               <a href={`/api/projects/${id}`} download={`${id}.json`}>
                 Export story file (.json)
               </a>
-              <button style={{ color: 'var(--pink)' }} onClick={async () => confirm(`Delete "${story.title}"? This removes its video and photos too.`) && (await api.remove(id), go('/'))}>
-                Delete story
+              <button style={{ color: 'var(--pink)' }} onClick={async () => confirm(`Move "${story.title}" to the Trash? You can restore it from the home page for 7 days.`) && (await api.remove(id), go('/'))}>
+                Move to Trash
               </button>
             </div>
           )}

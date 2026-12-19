@@ -67,6 +67,27 @@ async function store(req: Request, env: Env, key: string) {
     const o = await env.STORE!.get(key);
     return o ? new Response(o.body, { headers: { 'content-length': String(o.size) } }) : new Response('missing', { status: 404 });
   }
+  // files over Cloudflare's 100 MB request limit (long videos) arrive in parts
+  const mpu = url.searchParams.get('mpu');
+  if (mpu === 'create' && req.method === 'POST') {
+    const up = await env.STORE!.createMultipartUpload(key);
+    return Response.json({ uploadId: up.uploadId });
+  }
+  if (mpu && url.searchParams.get('uploadId')) {
+    const up = env.STORE!.resumeMultipartUpload(key, url.searchParams.get('uploadId')!);
+    if (mpu === 'part' && req.method === 'PUT') {
+      const part = await up.uploadPart(Number(url.searchParams.get('part')), await req.arrayBuffer());
+      return Response.json(part);
+    }
+    if (mpu === 'complete' && req.method === 'POST') {
+      await up.complete((await req.json()) as R2UploadedPart[]);
+      return new Response('ok');
+    }
+    if (mpu === 'abort' && req.method === 'DELETE') {
+      await up.abort();
+      return new Response('ok');
+    }
+  }
   if (req.method === 'PUT') {
     await env.STORE!.put(key, req.body);
     return new Response('ok');

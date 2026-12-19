@@ -40,10 +40,16 @@ function walk(dir: string, base = DATA, out = new Map<string, Entry>()) {
   return out;
 }
 
-async function call(method: string, key: string, body?: Buffer) {
+const keyUrl = (key: string) => key.split('/').map(encodeURIComponent).join('/');
+
+async function call(method: string, key: string, body?: Buffer | string, query = '') {
   for (let i = 0; i < 4; i++) {
     try {
-      const r = await fetch(`${STORE}/${encodeURI(key)}`, { method, headers: headers(), body: body ? new Uint8Array(body) : undefined });
+      const r = await fetch(`${STORE}/${key.startsWith('?') ? key : keyUrl(key)}${query}`, {
+        method,
+        headers: headers(),
+        body: body === undefined ? undefined : typeof body === 'string' ? body : new Uint8Array(body),
+      });
       if (r.ok || r.status === 404) return r;
       throw new Error(`${method} ${key}: ${r.status}`);
     } catch (e) {
@@ -53,6 +59,36 @@ async function call(method: string, key: string, body?: Buffer) {
   }
   throw new Error('unreachable');
 }
+
+/** Cloudflare refuses requests over 100 MB, so bigger files go up in 50 MB parts. */
+const PART = 50 * 1024 * 1024;
+async function upload(rel: string) {
+  const file = path.join(DATA, rel);
+  const size = fs.statSync(file).size;
+  if (size <= PART) return void (await call('PUT', rel, fs.readFileSync(file)));
+  const { uploadId } = (await (await call('POST', rel, undefined, '?mpu=create')).json()) as { uploadId: string };
+  const q = (what: string, extra = '') => `?mpu=${what}&uploadId=${encodeURIComponent(uploadId)}${extra}`;
+  try {
+    const parts: unknown[] = [];
+    const fd = fs.openSync(file, 'r');
+    try {
+      for (let n = 1, off = 0; off < size; n++, off += PART) {
+        const buf = Buffer.alloc(Math.min(PART, size - off));
+        fs.readSync(fd, buf, 0, buf.length, off);
+        parts.push(await (await call('PUT', rel, buf, q('part', `&part=${n}`))).json());
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    await call('POST', rel, JSON.stringify(parts), q('complete'));
+  } catch (e) {
+    await call('DELETE', rel, undefined, q('abort')).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Files that failed to save, with why: shown by /api/sync-status. */
+export const syncProblems = new Map<string, string>();
 
 /** Download everything from R2 into DATA. Run once before the server starts. */
 export async function restore() {
@@ -122,9 +158,18 @@ export async function flush() {
         if (old) now.set(rel, old);
         continue;
       }
-      await call('PUT', rel, fs.readFileSync(path.join(DATA, rel)));
+      // one file failing must not stop the others from being saved: it is tried again next round
+      try {
+        await upload(rel);
+        syncProblems.delete(rel);
+      } catch (err) {
+        syncProblems.set(rel, (err as Error).message);
+        console.error('Sync failed for', rel, (err as Error).message);
+        if (old) now.set(rel, old);
+        else now.delete(rel);
+      }
     }
-    for (const rel of known.keys()) if (!now.has(rel)) await call('DELETE', rel);
+    for (const rel of known.keys()) if (!now.has(rel) && !fs.existsSync(path.join(DATA, rel))) await call('DELETE', rel);
     // a large file still in storage goes when it is replaced or its folder is deleted
     for (const rel of [...remote]) {
       if (now.has(rel) || !fs.existsSync(path.join(DATA, path.dirname(rel)))) {

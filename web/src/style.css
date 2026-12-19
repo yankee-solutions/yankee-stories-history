@@ -418,3 +418,6 @@ img, video, canvas { max-width: 100%; }
 .elvoice .elpick b { color: var(--text, #eef4f2); font-weight: 650; }
 .elvoice .elpick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .elvoice.on .elpick { border-color: var(--lime, #c8f53a); background: rgba(200, 245, 58, .08); }
+
+.trash { margin-top: 28px; }
+.trash-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; margin-top: 6px; }

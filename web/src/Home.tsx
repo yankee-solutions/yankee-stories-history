@@ -28,11 +28,17 @@ export function Home() {
   const [handle, setHandle] = useState(localStorage.getItem('handle') ?? '@yankeestories');
   const [job, setJob] = useState<Job | null>(null);
   const [err, setErr] = useState('');
+  const [unsaved, setUnsaved] = useState<{ file: string; error: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const [trash, setTrash] = useState<Awaited<ReturnType<typeof api.trash>>>([]);
+  const [showTrash, setShowTrash] = useState(false);
+  const loadTrash = () => api.trash().then(setTrash).catch(() => undefined);
+  useEffect(() => void loadTrash(), []);
   const load = () => api.list().then(setRows).catch((e) => (setErr(e.message), setRows([])));
   useEffect(() => {
     load();
+    fetch('/api/sync-status').then((r) => (r.ok ? r.json() : [])).then(setUnsaved).catch(() => undefined);
     api.config().then((c) => (setClaude(c.claude), setEleven(!!c.eleven)));
   }, []);
 
@@ -62,13 +68,19 @@ export function Home() {
   }
 
   async function remove(r: ProjectRow) {
-    if (!confirm(`Delete "${r.title}"? This removes its video and photos too.`)) return;
     await api.remove(r.id).catch((e) => setErr(e.message));
     load();
+    loadTrash();
   }
 
   return (
     <main className="home">
+      {unsaved.length > 0 && (
+        <p className="error" style={{ margin: '0 0 12px' }}>
+          {unsaved.length} file{unsaved.length > 1 ? 's' : ''} couldn't be saved to storage yet and would be lost if the app restarts (download any finished MP4 now):{' '}
+          {unsaved.map((u) => u.file.replace(/^projects\//, '')).join(', ')}
+        </p>
+      )}
       <section className="card hero">
         <div>
           <h1>
@@ -211,12 +223,53 @@ export function Home() {
                       ↓ MP4
                     </a>
                   )}
-                  <button onClick={(e) => (e.preventDefault(), e.stopPropagation(), remove(r))}>Delete</button>
+                  <button onClick={(e) => (e.preventDefault(), e.stopPropagation(), remove(r))} title="Move to Trash (restore within 7 days)">🗑 Trash</button>
                 </div>
               </a>
             );
           })}
         </div>
+      )}
+      {trash.length > 0 && (
+        <section className="trash">
+          <button className="quiet small" onClick={() => setShowTrash(!showTrash)}>
+            🗑 Trash ({trash.length}) {showTrash ? '▴' : '▾'}
+          </button>
+          {showTrash && (
+            <>
+              <p className="muted small">Stories here are deleted for good automatically 7 days after you trashed them.</p>
+              {trash.map((t) => {
+                const days = Math.max(0, Math.ceil((t.expires - Date.now()) / 86400_000));
+                return (
+                  <div key={t.id} className="trash-row">
+                    <div>
+                      <b>{t.title}</b>
+                      <div className="muted small">
+                        Trashed {ago(t.deleted)} · deleted for good in {days} day{days === 1 ? '' : 's'}
+                        {t.hasVideo ? ' · has a video' : ''}
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 6 }}>
+                      <button className="ghost small" onClick={async () => (await api.restore(t.id).catch((e) => setErr(e.message)), load(), loadTrash())}>
+                        ↺ Restore
+                      </button>
+                      <button
+                        className="ghost small"
+                        style={{ color: 'var(--pink)' }}
+                        onClick={async () =>
+                          confirm(`Delete "${t.title}" forever? Its video, voice and photos go too. This can't be undone.`) &&
+                          (await api.purge(t.id).catch((e) => setErr(e.message)), loadTrash())
+                        }
+                      >
+                        Delete forever
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </section>
       )}
     </main>
   );

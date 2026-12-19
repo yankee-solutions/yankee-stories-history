@@ -6,7 +6,7 @@ import type { Story } from '../remotion/types.js';
 import { LANGUAGES, type Language } from '../remotion/languages.js';
 import { getTile, mapProvider, savePhoto, searchPhotos } from './assets.js';
 import { PORT, PROJECTS, ROOT } from './paths.js';
-import { ensureDir, ensureLocal, hasFile, restore, startSync } from './sync.js';
+import { ensureDir, ensureLocal, hasFile, restore, startSync, syncProblems } from './sync.js';
 import {
   addPronOk,
   checkPronunciations,
@@ -77,12 +77,14 @@ const serial = <T>(fn: () => Promise<T>) => {
 const wrap =
   (fn: (req: express.Request, res: express.Response) => Promise<unknown> | unknown) =>
   (req: express.Request, res: express.Response) =>
-    Promise.resolve(fn(req, res))
+    Promise.resolve()
+      .then(() => fn(req, res))
       .then((out) => {
         if (!res.headersSent && out !== undefined) res.json(out);
       })
       .catch((e) => res.status(e.status ?? 500).json({ error: String(e.message ?? e) }));
 
+app.get('/api/sync-status', (_req, res) => res.json([...syncProblems].map(([file, error]) => ({ file, error }))));
 app.get('/api/config', (_req, res) =>
   res.json({
     claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
@@ -130,7 +132,7 @@ app.get(
   wrap(() => {
     const list = fs
       .readdirSync(PROJECTS)
-      .filter((d) => fs.existsSync(path.join(PROJECTS, d, 'story.json')))
+      .filter((d) => fs.existsSync(path.join(PROJECTS, d, 'story.json')) && !trashedAt(d))
       .map((d) => {
         const st = fs.statSync(path.join(PROJECTS, d, 'story.json'));
         const s = readStory(d);
@@ -212,10 +214,66 @@ app.put(
     return { ok: true };
   }),
 );
+// ---------- trash: a deleted story keeps its files for 7 days, marked with trashed.json ----------
+const TRASH_DAYS = 7;
+const trashFile = (id: string) => path.join(dirOf(id), 'trashed.json');
+function trashedAt(id: string): number | null {
+  try {
+    return JSON.parse(fs.readFileSync(trashFile(id), 'utf8')).at ?? null;
+  } catch {
+    return null;
+  }
+}
+function emptyOldTrash() {
+  if (!fs.existsSync(PROJECTS)) return;
+  for (const d of fs.readdirSync(PROJECTS)) {
+    const at = /^[a-z0-9-]+$/.test(d) ? trashedAt(d) : null;
+    if (at && Date.now() - at > TRASH_DAYS * 86400_000) fs.rmSync(dirOf(d), { recursive: true, force: true });
+  }
+}
+setInterval(emptyOldTrash, 3600_000).unref();
+
 app.delete(
   '/api/projects/:id',
   wrap((req) => {
-    fs.rmSync(dirOf(String(req.params.id)), { recursive: true, force: true });
+    const id = String(req.params.id);
+    if (!fs.existsSync(path.join(dirOf(id), 'story.json'))) throw Object.assign(new Error('No such story'), { status: 404 });
+    fs.writeFileSync(trashFile(id), JSON.stringify({ at: Date.now() }));
+    return { ok: true, trash: true };
+  }),
+);
+app.get(
+  '/api/trash',
+  wrap(() =>
+    fs
+      .readdirSync(PROJECTS)
+      .map((d) => ({ d, at: trashedAt(d) }))
+      .filter((x): x is { d: string; at: number } => !!x.at)
+      .map(({ d, at }) => {
+        let title = d;
+        try {
+          title = readStory(d).title;
+        } catch {
+          /* keep the folder name */
+        }
+        return { id: d, title, deleted: at, expires: at + TRASH_DAYS * 86400_000, hasVideo: hasFile(`projects/${d}/video.mp4`) };
+      })
+      .sort((a, b) => b.deleted - a.deleted),
+  ),
+);
+app.post(
+  '/api/trash/:id/restore',
+  wrap((req) => {
+    fs.rmSync(trashFile(String(req.params.id)), { force: true });
+    return { ok: true };
+  }),
+);
+app.delete(
+  '/api/trash/:id',
+  wrap((req) => {
+    const id = String(req.params.id);
+    if (!trashedAt(id)) throw Object.assign(new Error('Only stories in the Trash can be deleted forever'), { status: 400 });
+    fs.rmSync(dirOf(id), { recursive: true, force: true });
     return { ok: true };
   }),
 );
@@ -474,4 +532,5 @@ app.get(/^\/(?!api|files|tiles).*/, (_req, res) => res.sendFile(path.join(web, '
 await restore();
 seedStories();
 startSync();
+emptyOldTrash();
 app.listen(PORT, () => console.log(`StoryMaps running on http://localhost:${PORT}`));
