@@ -3,7 +3,12 @@ import type { Story, StoryProps } from '../../remotion/types';
 async function j<T>(r: Promise<Response>): Promise<T> {
   const res = await r;
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
+  if (!res.ok) {
+    if (body.error) throw new Error(body.error);
+    // no message from the app itself: it was restarting (an update) or waking up
+    if (res.status >= 500) throw Object.assign(new Error('The app is restarting or waking up. Wait a minute, then try again. Nothing you saved is lost.'), { transient: true });
+    throw new Error(`Request failed (${res.status})`);
+  }
   return body as T;
 }
 const json = (method: string, body?: unknown) => ({
@@ -42,8 +47,19 @@ export const api = {
 
 /** Poll a job until it finishes. */
 export async function waitJob(id: string, onUpdate: (j: Job) => void): Promise<Job> {
+  let misses = 0;
   for (;;) {
-    const job = await api.job(id);
+    let job: Job;
+    try {
+      job = await api.job(id);
+      misses = 0;
+    } catch (e: any) {
+      // a short restart or network blip: keep checking for about 3 minutes
+      if (++misses > 60) throw e;
+      if (/No such job/.test(e.message)) throw new Error('The app restarted while this was running, so it stopped. Press the button again; finished parts are reused.');
+      await new Promise((r) => setTimeout(r, 3000));
+      continue;
+    }
     onUpdate(job);
     if (job.status !== 'running') return job;
     await new Promise((r) => setTimeout(r, 1200));
