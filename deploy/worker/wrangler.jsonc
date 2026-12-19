@@ -8,7 +8,7 @@
     {
       "class_name": "App",
       // built from ../../Dockerfile and uploaded with deploy/push.sh
-      "image": "registry.cloudflare.com/bb86fa02a4b7e3365841b3845c85335f/storymaps:v17",
+      "image": "registry.cloudflare.com/bb86fa02a4b7e3365841b3845c85335f/storymaps:v18",
       "instance_type": "standard-4",
       "max_instances": 1
     }
