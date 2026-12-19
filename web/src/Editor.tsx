@@ -54,6 +54,13 @@ export function Editor({ id }: { id: string }) {
   const [showPron, setShowPron] = useState(false);
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState(false);
+  // phone layout: one screen at a time, switched from the bottom bar
+  const [mtab, setMtab] = useState<'scenes' | 'edit' | 'preview' | 'style'>('edit');
+  const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches;
+  const goTab = (t: typeof mtab) => {
+    setMtab(t);
+    if (isPhone()) window.scrollTo({ top: 0 });
+  };
   const player = useRef<PlayerRef>(null);
   const saveTimer = useRef<number>();
 
@@ -144,18 +151,18 @@ export function Editor({ id }: { id: string }) {
         <input className="title grow" value={story.title} onChange={(e) => update((s) => void (s.title = e.target.value))} aria-label="Story title" />
         <span className="saved">{saving ? 'Saving…' : 'All changes saved'}</span>
         <span className="spacer" />
-        <button className="ghost" disabled={!!job} onClick={makeVoice} title="Make the narration so the preview plays with sound">
+        <button className="ghost deskonly" disabled={!!job} onClick={makeVoice} title="Make the narration so the preview plays with sound">
           {preview?.voiced && !voiceStale ? '↻ Re-make voice' : '🎙 Make voice'}
         </button>
         <button className="primary" disabled={!!job} onClick={render}>
           {videoV > 0 ? '↻ Render again' : '▶ Render video'}
         </button>
         {videoV > 0 && (
-          <a className="btn cyan" href={`/files/${id}/video.mp4?v=${videoV}`} download={`${id}.mp4`}>
+          <a className="btn cyan deskonly" href={`/files/${id}/video.mp4?v=${videoV}`} download={`${id}.mp4`}>
             ↓ Download
           </a>
         )}
-        <button className="ghost" onClick={async () => (story && (await api.save(id, story)), setShowKit(true))}>
+        <button className="ghost deskonly" onClick={async () => (story && (await api.save(id, story)), setShowKit(true))}>
           Post kit
         </button>
         <div className="menu">
@@ -164,6 +171,17 @@ export function Editor({ id }: { id: string }) {
           </button>
           {menu && (
             <div className="menu-pop" onClick={() => setMenu(false)}>
+              <button className="phoneonly" disabled={!!job} onClick={makeVoice}>
+                {preview?.voiced && !voiceStale ? '↻ Re-make voice' : '🎙 Make voice'}
+              </button>
+              {videoV > 0 && (
+                <a className="phoneonly" href={`/files/${id}/video.mp4?v=${videoV}`} download={`${id}.mp4`}>
+                  ↓ Download MP4
+                </a>
+              )}
+              <button className="phoneonly" onClick={async () => (story && (await api.save(id, story)), setShowKit(true))}>
+                Post kit (cover + caption)
+              </button>
               <button onClick={() => setShowPron(true)}>Pronunciation list</button>
               <a href={`/api/projects/${id}`} download={`${id}.json`}>
                 Export story file (.json)
@@ -210,7 +228,7 @@ export function Editor({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="cols">
+      <div className="cols" data-mtab={mtab}>
         <aside className="rail">
           <div className="rail-head">
             <h4 style={{ margin: 0 }}>Scenes · {story.scenes.length}</h4>
@@ -218,7 +236,7 @@ export function Editor({ id }: { id: string }) {
           </div>
           <div className="scenes">
             {story.scenes.map((s, i) => (
-              <button key={s.id} className={'scene' + (i === sel ? ' on' : '')} onClick={() => seekScene(i)}>
+              <button key={s.id} className={'scene' + (i === sel ? ' on' : '')} onClick={() => (seekScene(i), isPhone() && goTab('edit'))}>
                 <div className="num">{i + 1}</div>
                 <div style={{ minWidth: 0 }}>
                   <div className="tagline">
@@ -282,7 +300,7 @@ export function Editor({ id }: { id: string }) {
             />
           </div>
           {(!preview?.voiced || voiceStale) && (
-            <p className="muted small" style={{ margin: 0 }}>
+            <p className="muted small voicenote" style={{ margin: 0 }}>
               {voiceStale ? 'Words or voice settings changed. ' : 'No voice yet: the preview uses estimated timing. '}
               <button className="link quiet small" style={{ minHeight: 0, padding: 0, color: 'var(--cyan)' }} onClick={makeVoice} disabled={!!job}>
                 Make voice
@@ -417,6 +435,22 @@ export function Editor({ id }: { id: string }) {
           )}
         </section>
       </div>
+
+      <nav className="mnav" aria-label="Editor sections">
+        {(
+          [
+            ['scenes', '☰', `Scenes`],
+            ['edit', '✎', `Scene ${sel + 1}`],
+            ['preview', '▶', 'Preview'],
+            ['style', '🎨', 'Style & sound'],
+          ] as const
+        ).map(([k, icon, label]) => (
+          <button key={k} className={mtab === k ? 'on' : ''} onClick={() => goTab(k)}>
+            <span className="mi">{icon}</span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
     </main>
   );
 }
