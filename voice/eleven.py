@@ -86,8 +86,23 @@ def respell(hint: str) -> str:
     return word[:1].upper() + word[1:] if word and not word[0].isupper() else word
 
 
-def spoken_text(text, prons):
-    """The narration as ElevenLabs should read it: numbers said the way people say them, names respelled."""
+SWAHILI_MODELS = ("eleven_v4", "eleven_v3")  # the others don't speak Swahili
+
+
+def english(cfg):
+    return (cfg.get("language") or "en") == "en"
+
+
+def model_for(cfg):
+    m = cfg.get("elModel") or "eleven_multilingual_v2"
+    return m if english(cfg) or m in SWAHILI_MODELS else "eleven_v4"
+
+
+def spoken_text(text, prons, cfg=None):
+    """The narration as ElevenLabs should read it: numbers said the way people say them, names respelled.
+    Kiswahili / Sheng / mixed stories go as written: the model reads Swahili names and numbers itself."""
+    if cfg is not None and not english(cfg):
+        return text
     text = normalise_numbers(text)
     for word, v in sorted(prons.items(), key=lambda kv: -len(kv[0])):
         if isinstance(v, str):
@@ -105,9 +120,11 @@ def synth(text, cfg, prev="", nxt=""):
     speed = float(cfg.get("elSpeed") or 0.95)
     body = {
         "text": text,
-        "model_id": cfg.get("elModel") or "eleven_multilingual_v2",
+        "model_id": model_for(cfg),
         "voice_settings": {"stability": 0.45, "similarity_boost": 0.75, "style": 0.15, "speed": max(0.7, min(1.2, speed))},
     }
+    if cfg.get("speechCode"):
+        body["language_code"] = cfg["speechCode"]
     if prev:
         body["previous_text"] = prev
     if nxt:
@@ -138,8 +155,10 @@ def main():
     cfg = json.load(open(inp))
     prons = cfg.get("pronunciations", {})
     gap = SCENE_PAUSE * float(cfg.get("pauses", 1.0))
+    if not english(cfg) and model_for(cfg) != (cfg.get("elModel") or "eleven_multilingual_v2"):
+        log("Using Eleven v4: the other ElevenLabs models don't speak Swahili")
     scenes = cfg["scenes"]
-    spoken = [spoken_text(sc["text"].strip(), prons) for sc in scenes]
+    spoken = [spoken_text(sc["text"].strip(), prons, cfg) for sc in scenes]
     chunks, out, t = [], [], 0.0
     for i, sc in enumerate(scenes):
         text = sc["text"].strip()
@@ -165,7 +184,7 @@ def main():
 
 def say():
     cfg = json.load(open(sys.argv[2]))
-    pcm, _ = synth(spoken_text(cfg["text"], cfg.get("pronunciations", {})), cfg)
+    pcm, _ = synth(spoken_text(cfg["text"], cfg.get("pronunciations", {}), cfg), cfg)
     sf.write(sys.argv[3], pcm, SR)
 
 

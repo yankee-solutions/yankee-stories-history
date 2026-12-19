@@ -88,6 +88,8 @@ export type Story = {
   speed: number;
   pauses?: number; // pause length multiplier (1.3 = relaxed storyteller)
   /** Narrator: the free local voice (default) or ElevenLabs. */
+  /** language of the narration and on-screen text (default English) */
+  language?: 'en' | 'sw' | 'sheng' | 'mix';
   engine?: 'free' | 'elevenlabs';
   elVoice?: string; // ElevenLabs voice_id
   elVoiceName?: string;

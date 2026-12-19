@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import type { Story } from '../remotion/types.js';
+import { languageOf, type Language } from '../remotion/languages.js';
 
 // Sonnet 5.5 costs half as much per token as Opus 5.5. STORYMAPS_WRITER_MODEL=claude-opus-5-5 switches back.
 const MODEL = process.env.STORYMAPS_WRITER_MODEL || 'claude-sonnet-5-5';
@@ -72,7 +73,7 @@ const StorySchema = z.object({
 const STYLE = `You write scripts for short vertical history videos told over a satellite map (TikTok / Reels / Shorts, 60-120 seconds).
 Style:
 - Open with a hook in the first scene: a question or a surprising claim. No "welcome back", no "in this video".
-- Conversational English that a Kenyan / African audience enjoys; local names spelled correctly.
+- Local names spelled correctly.
 - 8-14 scenes; each scene moves the camera to a real place and says one idea.
 - Every fact must come from the research notes. Where sources disagree, say so in the narration ("some records say..."). Never invent dates, names or numbers.
 - Figures that only the company or organisation itself reports are said as such ("the company says...").
@@ -82,6 +83,14 @@ Style:
 - At most two numbers per scene; keep the rest for the caption. Listeners can't re-read.
 - Tell it as a story: a person, a moment, a detail people can picture (a carriage on a museum lawn, a lion's claws).
 - End with a question that invites comments, e.g. "Which crossing do you use?"`;
+
+/** The style rules plus how to write in the chosen language. */
+function styleFor(language?: string) {
+  const lang = languageOf(language);
+  let st = STYLE + `\n\nLanguage: ${lang.label}.\n${lang.writer}`;
+  if (lang.id !== 'en') st = st.replace('("some records say...")', '(in the chosen language)').replace('e.g. "Which crossing do you use?"', 'in the chosen language');
+  return st;
+}
 
 export type Progress = (msg: string) => void;
 
@@ -124,7 +133,7 @@ Note where sources disagree. Return compact research notes with a list of source
 }
 
 export async function writeStory(
-  opts: { topic: string; country: string; notes: string; handle: string },
+  opts: { topic: string; country: string; notes: string; handle: string; language?: Language },
   log: Progress,
 ): Promise<Story & { _photoQueries: Record<string, string> }> {
   const usage: Usage = { input: 0, output: 0, searches: 0 };
@@ -136,11 +145,11 @@ export async function writeStory(
     betas: BETAS,
     fallbacks: 'default',
     output_config: { effort: 'high', format: betaZodOutputFormat(StorySchema) },
-    system: STYLE,
+    system: styleFor(opts.language),
     messages: [
       {
         role: 'user',
-        content: `Topic: ${opts.topic} (${opts.country})\n\nResearch notes:\n${notes}\n\nWrite the video script.`,
+        content: `Topic: ${opts.topic} (${opts.country})\n\nResearch notes:\n${notes}\n\nWrite the video script in ${languageOf(opts.language).label}.`,
       },
     ],
   });
@@ -156,6 +165,9 @@ export async function writeStory(
   const story: Story & { _photoQueries: Record<string, string> } = {
     title: out.title,
     country: opts.country,
+    language: opts.language && opts.language !== 'en' ? opts.language : undefined,
+    // the free voice speaks English only
+    ...(languageOf(opts.language).needsEleven ? { engine: 'elevenlabs' as const } : {}),
     voice: 'am_michael',
     speed: 0.85,
     pauses: 1.3,
@@ -190,4 +202,72 @@ export async function writeStory(
     _photoQueries: photoQueries,
   };
   return story;
+}
+
+
+const TranslationSchema = z.object({
+  title: z.string(),
+  coverText: z.string(),
+  scenes: z.array(
+    z.object({
+      id: z.string(),
+      narration: z.string(),
+      tag: z.string(),
+      subtag: z.string(),
+      photoCaption: z.string(),
+    }),
+  ),
+});
+
+/**
+ * The same story in another language: narration, headlines, captions, title and cover.
+ * Map, photos and timing choices stay as they are. No web search, so it costs a few cents.
+ */
+export async function translateStory(story: Story, language: Language, log: Progress): Promise<Story> {
+  const lang = languageOf(language);
+  const usage: Usage = { input: 0, output: 0, searches: 0 };
+  log(`Rewriting the script in ${lang.label}`);
+  const source = {
+    title: story.title,
+    coverText: story.coverText ?? '',
+    scenes: story.scenes.map((s) => ({ id: s.id, narration: s.narration, tag: s.tag ?? '', subtag: s.subtag ?? '', photoCaption: s.photo?.caption ?? '' })),
+  };
+  const res = await client.beta.messages.parse({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: BETAS,
+    fallbacks: 'default',
+    output_config: { effort: 'medium', format: betaZodOutputFormat(TranslationSchema) },
+    system: styleFor(language),
+    messages: [
+      {
+        role: 'user',
+        content: `Here is a finished video script as JSON. Rewrite it in ${lang.label} so it sounds written in that language from the start, not translated.
+Keep every scene, its id and its order. Keep every fact, date, number and name exactly. Each scene says the same thing in about the same length, so the map moves still fit.
+Empty fields stay empty. Headlines stay short (max 4 words).
+
+${JSON.stringify(source, null, 1)}`,
+      },
+    ],
+  });
+  addUsage(usage, res);
+  if (res.stop_reason === 'refusal') throw new Error('Claude declined to rewrite this script.');
+  const out = res.parsed_output;
+  if (!out) throw new Error('The rewrite came back in the wrong shape. Try again.');
+  log(`Script rewritten (${costNote(usage)})`);
+  const byId = new Map(out.scenes.map((s) => [s.id, s]));
+  const copy: Story = JSON.parse(JSON.stringify(story));
+  copy.title = out.title || story.title;
+  copy.coverText = out.coverText || story.coverText;
+  copy.language = language === 'en' ? undefined : language;
+  if (lang.needsEleven) copy.engine = 'elevenlabs';
+  for (const sc of copy.scenes) {
+    const t = byId.get(sc.id);
+    if (!t) throw new Error(`The rewrite skipped scene ${sc.id}. Try again.`);
+    sc.narration = t.narration;
+    sc.tag = t.tag || undefined;
+    sc.subtag = t.subtag || undefined;
+    if (sc.photo) sc.photo.caption = t.photoCaption;
+  }
+  return copy;
 }

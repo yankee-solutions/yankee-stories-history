@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import type { Story } from '../remotion/types.js';
+import { LANGUAGES, type Language } from '../remotion/languages.js';
 import { getTile, mapProvider, savePhoto, searchPhotos } from './assets.js';
 import { PORT, PROJECTS, ROOT } from './paths.js';
-import { ensureLocal, hasFile, restore, startSync } from './sync.js';
+import { ensureDir, ensureLocal, hasFile, restore, startSync } from './sync.js';
 import {
   addPronOk,
   checkPronunciations,
@@ -20,7 +21,7 @@ import {
   writePronunciations,
   type Pron,
 } from './render.js';
-import { writeStory } from './script.js';
+import { translateStory, writeStory } from './script.js';
 
 fs.mkdirSync(PROJECTS, { recursive: true });
 const app = express();
@@ -143,6 +144,7 @@ app.get(
           id: d,
           title: s.title,
           country: s.country,
+          language: s.language ?? 'en',
           updated: st.mtimeMs,
           scenes: s.scenes.length,
           duration,
@@ -161,11 +163,12 @@ app.post(
   '/api/projects',
   wrap((req, res) => {
     const { topic, country = 'Kenya', notes = '', handle = '@yankeestories' } = req.body ?? {};
+    const language = LANGUAGES.some((l) => l.id === req.body?.language) ? (req.body.language as Language) : 'en';
     if (!topic) return res.status(400).json({ error: 'Give a topic' });
     const id = slug(topic);
     fs.mkdirSync(dirOf(id), { recursive: true });
     const job = startJob(id, 'script', async (log) => {
-      const story = await writeStory({ topic, country, notes, handle }, log);
+      const story = await writeStory({ topic, country, notes, handle, language }, log);
       // find a free-licence photo for every scene that asks for one
       const queries = story._photoQueries;
       delete (story as Partial<typeof story>)._photoQueries;
@@ -214,6 +217,31 @@ app.delete(
   wrap((req) => {
     fs.rmSync(dirOf(String(req.params.id)), { recursive: true, force: true });
     return { ok: true };
+  }),
+);
+
+// a copy of a story in another language (same map, photos and music)
+app.post(
+  '/api/projects/:id/translate',
+  wrap(async (req, res) => {
+    const from = String(req.params.id);
+    const language = req.body?.language as Language;
+    if (!LANGUAGES.some((l) => l.id === language)) return res.status(400).json({ error: 'Pick a language' });
+    if (!process.env.ANTHROPIC_API_KEY) return res.status(400).json({ error: 'Rewriting needs the Claude API key.' });
+    const src = readStory(from);
+    const id = slug(src.title + '-' + language);
+    await ensureDir(`projects/${from}`);
+    fs.mkdirSync(dirOf(id), { recursive: true });
+    // photos and uploaded music come along; voice, video and cover belong to the old language
+    const skip = new Set(['story.json', 'narration.wav', 'timing.json', 'voice.key', 'voice-input.json', 'video.mp4', 'cover.jpg', 'post.txt']);
+    for (const f of fs.readdirSync(dirOf(from))) {
+      if (!skip.has(f) && !f.startsWith('.') && !f.endsWith('.part.mp4')) fs.cpSync(path.join(dirOf(from), f), path.join(dirOf(id), f), { recursive: true });
+    }
+    const job = startJob(id, 'script', async (log) => {
+      const story = await translateStory(src, language, log);
+      writeStoryFile(id, story);
+    });
+    res.json({ id, job: job.id });
   }),
 );
 
@@ -311,7 +339,7 @@ app.post(
       const p = cleanPron(v);
       if (p) use[k] = p;
     }
-    const run = sayBusy.then(() => sayTest(text, voice, use, !!req.body?.raw, elevenOpts));
+    const run = sayBusy.then(() => sayTest(text, voice, use, !!req.body?.raw, elevenOpts, typeof req.body?.language === 'string' ? req.body.language : undefined));
     sayBusy = run.catch(() => undefined);
     const file = await run;
     res.type('audio/wav').send(fs.readFileSync(file));

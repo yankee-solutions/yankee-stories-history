@@ -2,6 +2,7 @@
 // and see how many credits the story will use.
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Story } from '../../remotion/types';
+import { languageOf, SWAHILI_MODELS } from '../../remotion/languages';
 
 type Voice = { id: string; name: string; category: string; accent: string; gender: string; age: string; description: string; preview: string };
 type Usage = { tier: string; used: number; limit: number; resets: number | null };
@@ -56,7 +57,9 @@ export function ElevenVoice({ story, update }: { story: Story; update: (fn: (s: 
       .catch(() => undefined);
   }, [ready]);
 
-  const model = EL_MODELS.find((m) => m.id === (story.elModel ?? EL_MODELS[0].id)) ?? EL_MODELS[0];
+  const lang = languageOf(story.language);
+  const models = lang.id === 'en' ? EL_MODELS : EL_MODELS.filter((m) => SWAHILI_MODELS.includes(m.id));
+  const model = models.find((m) => m.id === (story.elModel ?? models[0].id)) ?? models[0];
   const chars = useMemo(() => story.scenes.reduce((n, s) => n + s.narration.trim().length, 0), [story.scenes]);
   const credits = Math.round(chars * model.perChar);
   const left = usage ? usage.limit - usage.used : null;
@@ -94,13 +97,13 @@ export function ElevenVoice({ story, update }: { story: Story; update: (fn: (s: 
       )}
       {left !== null && left < credits && (
         <p className="error small" style={{ margin: '4px 0' }}>
-          Not enough credits for this story: it will be voiced with the free voice instead.
+          {lang.needsEleven ? `Not enough credits for this story, and the free voice can't speak ${lang.label}.` : 'Not enough credits for this story: it will be voiced with the free voice instead.'}
         </p>
       )}
       <label>
         Quality
         <select value={model.id} onChange={(e) => update((s) => void (s.elModel = e.target.value), true)}>
-          {EL_MODELS.map((m) => (
+          {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
             </option>
@@ -109,6 +112,7 @@ export function ElevenVoice({ story, update }: { story: Story; update: (fn: (s: 
       </label>
       <p className="muted small" style={{ margin: '-4px 0 8px' }}>
         {model.note}
+        {lang.id !== 'en' && ` Only this model speaks Swahili, so ${lang.label} stories always use it.`}
       </p>
       <label>
         <span className="rangerow">

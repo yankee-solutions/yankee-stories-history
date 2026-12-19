@@ -4,6 +4,7 @@ import { OUTRO_SECONDS, StoryVideo } from '../../remotion/Story';
 import { LOOKS, lookOf } from '../../remotion/styles';
 import type { CameraMove, LngLat, Scene, Shape, Story, StoryProps, TagColor, TextStyle } from '../../remotion/types';
 import { api, Job, PhotoHit, waitJob } from './api';
+import { LANGUAGES, languageOf } from '../../remotion/languages';
 import { go } from './main';
 import { MapPicker } from './MapPicker';
 import { MusicPanel } from './MusicPanel';
@@ -118,6 +119,21 @@ export function Editor({ id }: { id: string }) {
     go();
   }
 
+  /** A copy of this story rewritten in another language; opens the copy when it's ready. */
+  async function copyIn(lang: string) {
+    setMsg('');
+    if (story) await api.save(id, story);
+    try {
+      const r = await api.translate(id, lang);
+      const done = await waitJob(r.job, setJob);
+      if (done.status === 'error') throw new Error(done.error ?? 'Failed');
+      go(`/p/${r.id}`);
+    } catch (e: any) {
+      setMsg(e.message);
+    }
+    setJob(null);
+  }
+
   async function runJob(start: () => Promise<{ job: string }>, after: () => void) {
     setMsg('');
     if (story) await api.save(id, story);
@@ -183,6 +199,11 @@ export function Editor({ id }: { id: string }) {
               <button className="phoneonly" onClick={async () => (story && (await api.save(id, story)), setShowKit(true))}>
                 Post kit (cover + caption)
               </button>
+              {LANGUAGES.filter((l) => l.id !== (story.language ?? 'en')).map((l) => (
+                <button key={l.id} disabled={!!job} onClick={() => copyIn(l.id)}>
+                  🌍 Copy in {l.label}
+                </button>
+              ))}
               <button onClick={() => setShowPron(true)}>Pronunciation list</button>
               <a href={`/api/projects/${id}`} download={`${id}.json`}>
                 Export story file (.json)
@@ -314,12 +335,47 @@ export function Editor({ id }: { id: string }) {
             <summary>
               🎙 Voice{' '}
               <span className="sub">
+                {story.language && story.language !== 'en' ? languageOf(story.language).label + ' · ' : ''}
                 {story.engine === 'elevenlabs' ? 'ElevenLabs' + (story.elVoiceName ? ' · ' + story.elVoiceName : '') : VOICES.find(([v]) => v === story.voice)?.[1] ?? story.voice}
               </span>
             </summary>
             <div className="pbody">
+              <label>
+                Script language
+                <select
+                  value={story.language ?? 'en'}
+                  onChange={(e) =>
+                    update((s) => {
+                      const l = languageOf(e.target.value);
+                      s.language = l.id === 'en' ? undefined : l.id;
+                      if (l.needsEleven) s.engine = 'elevenlabs';
+                    }, true)
+                  }
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label} · {l.blurb}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="muted small" style={{ margin: '-4px 0 6px' }}>
+                The language the words above are written in. To rewrite the story in another language, use:
+              </p>
+              <div className="row wrap" style={{ gap: 6, marginBottom: 12 }}>
+                {LANGUAGES.filter((l) => l.id !== (story.language ?? 'en')).map((l) => (
+                  <button key={l.id} className="ghost small" disabled={!!job} onClick={() => copyIn(l.id)} title={`Makes a new copy of this story rewritten in ${l.label}; this one stays as it is`}>
+                    🌍 Copy in {l.label}
+                  </button>
+                ))}
+              </div>
               <div className="segmented" style={{ marginBottom: 10 }}>
-                <button className={story.engine !== 'elevenlabs' ? 'on' : ''} onClick={() => update((s) => void (s.engine = 'free'), true)}>
+                <button
+                  className={story.engine !== 'elevenlabs' ? 'on' : ''}
+                  disabled={languageOf(story.language).needsEleven}
+                  title={languageOf(story.language).needsEleven ? 'The free voice speaks English only' : undefined}
+                  onClick={() => update((s) => void (s.engine = 'free'), true)}
+                >
                   Free voice
                 </button>
                 <button className={story.engine === 'elevenlabs' ? 'on' : ''} onClick={() => update((s) => void (s.engine = 'elevenlabs'), true)}>

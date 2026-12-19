@@ -9,6 +9,7 @@ import { LOOKS, lookOf, type Look } from './styles';
 loadFonts();
 
 import { COLORS } from './colors';
+import { languageOf } from './languages';
 export { COLORS };
 export const OUTRO_SECONDS = 2.2;
 
@@ -547,7 +548,7 @@ const SoundLayer: React.FC<{ props: StoryProps; spans: ReturnType<typeof sceneSp
 };
 
 /** "Now playing" card for a song the scene is about. */
-const SongCard: React.FC<{ song: Song; local: number; len: number; fps: number; land: number }> = ({ song, local, len, fps, land }) => {
+const SongCard: React.FC<{ song: Song; local: number; len: number; fps: number; land: number; label: string }> = ({ song, local, len, fps, land, label }) => {
   const p = spring({ frame: (local - photoStart(len, land)) * fps, fps, config: { damping: 14, stiffness: 130 } });
   const out = interpolate(local, [len - 0.35, len - 0.05], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   const frame = local * fps;
@@ -581,7 +582,7 @@ const SongCard: React.FC<{ song: Song; local: number; len: number; fps: number; 
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontFamily: FONT_BODY, fontWeight: 800, fontSize: 26, letterSpacing: 4, color: COLORS.lime, textTransform: 'uppercase' }}>
-            ♪ {song.label || 'Now playing'}
+            ♪ {song.label || label}
           </div>
           <div style={{ fontFamily: FONT_TAG, fontSize: 58, lineHeight: 1.05, color: '#fff', textTransform: 'uppercase', marginTop: 10 }}>{song.title}</div>
           {(song.artist || song.year) && (
@@ -639,7 +640,7 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
       )}
       {!inOutro && <PhotoCard props={props} scene={sp.scene} local={local} len={len} fps={fps} idx={idx} land={arrival(spans, idx)} />}
       {!inOutro && sp.scene.song && !sp.scene.photo && (
-        <SongCard key={'s' + idx} song={sp.scene.song} local={local} len={len} fps={fps} land={arrival(spans, idx)} />
+        <SongCard key={'s' + idx} song={sp.scene.song} local={local} len={len} fps={fps} land={arrival(spans, idx)} label={languageOf(props.story.language).ui.nowPlaying} />
       )}
 
       {/* headline chips */}
@@ -658,7 +659,7 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
 
       {inOutro && (
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', background: 'rgba(5,15,18,.55)' }}>
-          <Chip text="Follow for more history" color={COLORS.lime} size={72} delay={0} frame={(t - outroStart) * fps} fps={fps} rot={-2} look={look} />
+          <Chip text={languageOf(props.story.language).ui.follow} color={COLORS.lime} size={72} delay={0} frame={(t - outroStart) * fps} fps={fps} rot={-2} look={look} />
           <div style={{ marginTop: 40 }}>
             <Chip text={props.story.brand.handle} color={COLORS.white} size={52} delay={8} frame={(t - outroStart) * fps} fps={fps} rot={1.5} look={look} />
           </div>

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import type { Story, StoryProps, Timing } from '../remotion/types.js';
+import { languageOf } from '../remotion/languages.js';
 import { DATA, PROJECTS, ROOT, SELF_URL } from './paths.js';
 import { ensureDir } from './sync.js';
 
@@ -69,6 +70,8 @@ export function addPronOk(words: string[]) {
 export type PronIssue = { word: string; count: number; now: string; suggest: string; hint: string; local: boolean; source: string; url: string };
 /** Words in the story the voice will probably say wrong and nobody has reviewed yet. */
 export async function checkPronunciations(story: Story): Promise<PronIssue[]> {
+  // the list and respellings are for the English voice; the Swahili voice reads local names itself
+  if (languageOf(story.language).id !== 'en') return [];
   const known = [...Object.keys(readPronunciations()), ...readPronOk()];
   const input = path.join(DATA, `pron-check-${process.pid}-${Date.now()}.json`);
   fs.mkdirSync(DATA, { recursive: true });
@@ -94,6 +97,7 @@ const voiceKey = (s: Story, say: Record<string, Pron>) =>
   JSON.stringify({
     v: s.voice, sp: s.speed, ps: s.pauses ?? 1.3, say, n: s.scenes.map((x) => [x.id, x.narration]),
     ...(useEleven(s) ? { el: [s.elVoice, s.elModel ?? '', s.elSpeed ?? 0.95] } : {}),
+    ...(s.language && s.language !== 'en' ? { lang: s.language } : {}),
   });
 
 /** Run a voice script, passing its {"log"} lines on. Resolves with the exit code. */
@@ -139,13 +143,21 @@ export async function makeVoice(id: string, story: Story, log: Log): Promise<Tim
     JSON.stringify({
       voice: story.voice, speed: story.speed, pauses: story.pauses ?? 1.3, pronunciations: say,
       elVoice: story.elVoice, elModel: story.elModel, elSpeed: story.elSpeed,
+      language: languageOf(story.language).id, speechCode: languageOf(story.language).speechCode,
       scenes: story.scenes.map((s) => ({ id: s.id, text: s.narration })),
     }),
   );
   let used = story;
+  const lang = languageOf(story.language);
+  if (lang.needsEleven && !useEleven(story)) {
+    throw new Error(`${lang.label} needs an ElevenLabs voice (the free voice speaks English only). Open Style & sound → Voice, choose ElevenLabs and pick a voice.`);
+  }
   if (useEleven(story)) {
     log('Voicing with ElevenLabs' + (story.elVoiceName ? ` (${story.elVoiceName})` : ''));
     const code = await runVoice('eleven.py', [input, dir], log);
+    if (code === 3 && lang.needsEleven) {
+      throw new Error(`ElevenLabs credits are used up, and the free voice can't speak ${lang.label}. Top up ElevenLabs or wait for the monthly reset.`);
+    }
     if (code === 3) {
       // out of credits: make the video anyway with the free voice
       log('ElevenLabs credits are used up, so this video uses the free voice instead');
@@ -233,12 +245,14 @@ export async function renderStills(id: string, story: Story, timing: Timing, sec
 export async function sayTest(
   text: string, voice: string, use: Record<string, Pron> = {}, raw = false,
   eleven?: { elVoice: string; elModel?: string; elSpeed?: number },
+  language?: string,
 ): Promise<string> {
   const say = raw ? {} : { ...readPronunciations(), ...use };
   const out = path.join(DATA, 'say-test.wav');
   const input = path.join(DATA, 'say-test.json');
   fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(input, JSON.stringify({ text, voice, speed: 0.85, pauses: 1.3, pronunciations: say, ...(eleven ?? {}) }));
+  fs.writeFileSync(input, JSON.stringify({ text, voice, speed: 0.85, pauses: 1.3, pronunciations: say, ...(eleven ?? {}),
+    language: languageOf(language).id, speechCode: languageOf(language).speechCode }));
   if (eleven?.elVoice) {
     const code = await runVoice('eleven.py', ['--say', input, out], () => undefined);
     if (code === 3) throw new Error('ElevenLabs credits are used up.');
@@ -265,15 +279,16 @@ export function postCaption(story: Story): string {
   const lastText = story.scenes[story.scenes.length - 1]?.narration ?? '';
   const question = lastText.match(/[^.!?]*\?/g)?.pop()?.trim();
   const photoCredits = [...new Set(story.scenes.map((s) => s.photo?.src && s.photo.credit).filter(Boolean) as string[])];
-  const tags = [...new Set([...(BASE_TAGS[story.country ?? ''] ?? ['history', 'historytok', 'africa']), ...(story.hashtags ?? [])])]
+  const tags = [...new Set([...(BASE_TAGS[story.country ?? ''] ?? ['history', 'historytok', 'africa']), ...(story.hashtags ?? []), ...({ sw: ['kiswahili'], sheng: ['sheng'], mix: [] } as Record<string, string[]>)[story.language ?? ''] ?? []])]
     .map((t) => '#' + t.replace(/^#/, '').replace(/\s+/g, ''))
     .slice(0, 8);
   const lines = [first, question && question !== first ? question + ' 👇' : '', ''];
-  if (story.sources?.length) lines.push('Sources:', ...story.sources.map((x) => `• ${x.title} ${x.url}`), '');
+  const ui = languageOf(story.language).ui;
+  if (story.sources?.length) lines.push(ui.sources, ...story.sources.map((x) => `• ${x.title} ${x.url}`), '');
   lines.push(story.credits);
   if (photoCredits.length) lines.push(...photoCredits);
   if (story.music?.src) lines.push(`Music: ${[story.music.title, story.music.artist].filter(Boolean).join(' – ')}${story.music.credit ? ` (${story.music.credit})` : ''}`);
-  lines.push('Narration: AI voice.', '', tags.join(' '));
+  lines.push(ui.narration, '', tags.join(' '));
   return lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n').trim();
 }
 

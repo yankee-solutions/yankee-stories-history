@@ -12,16 +12,17 @@ const json = (method: string, body?: unknown) => ({
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 
-export type ProjectRow = { id: string; title: string; country?: string; updated: number; scenes: number; duration: number; hasVideo: boolean; hasCover: boolean; thumb?: string };
+export type ProjectRow = { id: string; title: string; country?: string; language?: string; updated: number; scenes: number; duration: number; hasVideo: boolean; hasCover: boolean; thumb?: string };
 export type Job = { id: string; status: 'running' | 'done' | 'error'; log: string[]; progress: number; error?: string };
 export type PhotoHit = { url: string; thumb: string; title: string; credit: string; license: string; page: string };
 
 export const api = {
-  config: () => j<{ claude: boolean; mapCredit: string }>(fetch('/api/config')),
+  config: () => j<{ claude: boolean; eleven?: boolean; mapCredit: string }>(fetch('/api/config')),
   list: () => j<ProjectRow[]>(fetch('/api/projects')),
-  create: (b: { topic: string; country: string; notes: string; handle: string }) =>
+  create: (b: { topic: string; country: string; notes: string; handle: string; language: string }) =>
     j<{ id: string; job: string }>(fetch('/api/projects', json('POST', b))),
   import: (s: Story) => j<{ id: string }>(fetch('/api/projects/import', json('POST', s))),
+  translate: (id: string, language: string) => j<{ id: string; job: string }>(fetch(`/api/projects/${id}/translate`, json('POST', { language }))),
   get: (id: string) => j<Story>(fetch(`/api/projects/${id}`)),
   save: (id: string, s: Story) => j<{ ok: true }>(fetch(`/api/projects/${id}`, json('PUT', s))),
   remove: (id: string) => j<{ ok: true }>(fetch(`/api/projects/${id}`, json('DELETE'))),

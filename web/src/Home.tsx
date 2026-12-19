@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, Job, ProjectRow, waitJob } from './api';
 import { go } from './main';
+import { LANGUAGES, languageOf } from '../../remotion/languages';
 
 const COUNTRIES = ['Kenya', 'Tanzania', 'Uganda', 'Rwanda', 'Ethiopia', 'Nigeria', 'Ghana', 'South Africa', 'Egypt', 'Morocco', 'Other'];
 const IDEAS = ['The first ferry in Mombasa', 'How Nairobi got its name', 'The Lunatic Express railway', 'Fort Jesus, 1593', 'The story of Lamu Old Town'];
@@ -20,6 +21,8 @@ export function Home() {
   const [claude, setClaude] = useState(true);
   const [topic, setTopic] = useState('');
   const [country, setCountry] = useState('Kenya');
+  const [language, setLanguage] = useState(localStorage.getItem('language') ?? 'en');
+  const [eleven, setEleven] = useState(true);
   const [notes, setNotes] = useState('');
   const [showNotes, setShowNotes] = useState(false);
   const [handle, setHandle] = useState(localStorage.getItem('handle') ?? '@yankeestories');
@@ -30,15 +33,16 @@ export function Home() {
   const load = () => api.list().then(setRows).catch((e) => (setErr(e.message), setRows([])));
   useEffect(() => {
     load();
-    api.config().then((c) => setClaude(c.claude));
+    api.config().then((c) => (setClaude(c.claude), setEleven(!!c.eleven)));
   }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
     localStorage.setItem('handle', handle);
+    localStorage.setItem('language', language);
     try {
-      const r = await api.create({ topic, country, notes, handle });
+      const r = await api.create({ topic, country, notes, handle, language });
       const done = await waitJob(r.job, setJob);
       if (done.status === 'error') throw new Error(done.error);
       go(`/p/${r.id}`);
@@ -91,6 +95,16 @@ export function Home() {
                 </select>
               </label>
               <label>
+                Language
+                <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+                  {LANGUAGES.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label} · {l.blurb}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
                 Page handle
                 <input value={handle} onChange={(e) => setHandle(e.target.value)} />
               </label>
@@ -102,6 +116,13 @@ export function Home() {
                 )}
               </div>
             </div>
+            {languageOf(language).needsEleven && (
+              <p className="muted small" style={{ margin: '10px 0 0' }}>
+                {eleven
+                  ? `${languageOf(language).label} is voiced with ElevenLabs (the free voice speaks English only). You pick the ElevenLabs voice in the editor.`
+                  : `${languageOf(language).label} needs the ElevenLabs voice, which isn't connected on this server yet.`}
+              </p>
+            )}
             {showNotes && (
               <label style={{ marginTop: 12 }}>
                 Notes for the writer
@@ -175,7 +196,8 @@ export function Home() {
               <a key={r.id} className="story-card" href={`/p/${r.id}`} onClick={(e) => (e.preventDefault(), go(`/p/${r.id}`))}>
                 <div className="thumb">
                   {img ? <img src={img} alt="" loading="lazy" /> : <div className="ph-title">{r.title}</div>}
-                  <div className="badges">{r.hasVideo ? <span className="chip ok">● Ready</span> : <span className="chip">Draft</span>}</div>
+                  <div className="badges">{r.hasVideo ? <span className="chip ok">● Ready</span> : <span className="chip">Draft</span>}
+                    {r.language && r.language !== 'en' && <span className="chip">{languageOf(r.language).label}</span>}</div>
                 </div>
                 <div className="body">
                   <div className="title">{r.title}</div>
