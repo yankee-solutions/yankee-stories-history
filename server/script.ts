@@ -5,7 +5,22 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import type { Story } from '../remotion/types.js';
 
-const MODEL = 'claude-opus-5-5';
+// Sonnet 5.5 costs half as much per token as Opus 5.5. STORYMAPS_WRITER_MODEL=claude-opus-5-5 switches back.
+const MODEL = process.env.STORYMAPS_WRITER_MODEL || 'claude-sonnet-5-5';
+// $ per million tokens (input, output) and per web search, for the cost note in the log
+const PRICE: Record<string, [number, number]> = { 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] };
+const SEARCH_PRICE = 10 / 1000;
+type Usage = { input: number; output: number; searches: number };
+function addUsage(u: Usage, msg: { usage: Anthropic.Beta.BetaUsage }) {
+  u.input += (msg.usage.input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0);
+  u.output += msg.usage.output_tokens ?? 0;
+  u.searches += msg.usage.server_tool_use?.web_search_requests ?? 0;
+}
+function costNote(u: Usage) {
+  const [pi, po] = PRICE[MODEL] ?? [0, 0];
+  const usd = (u.input * pi + u.output * po) / 1e6 + u.searches * SEARCH_PRICE;
+  return `${MODEL}: ${u.input} input + ${u.output} output tokens, ${u.searches} web searches ≈ $${usd.toFixed(2)}`;
+}
 const BETAS = ['server-side-fallback-2026-07-01'];
 
 const client = new Anthropic();
@@ -63,11 +78,14 @@ Style:
 - Figures that only the company or organisation itself reports are said as such ("the company says...").
 - Never claim something "trended" or "went viral" unless the research shows it; say "a hit across the coast in its day" instead.
 - Write years as digits; write money with a currency symbol ($14.50, KSh 200).
+- Open with a bold statement or surprising fact, not a question: the first line must stop the scroll.
+- At most two numbers per scene; keep the rest for the caption. Listeners can't re-read.
+- Tell it as a story: a person, a moment, a detail people can picture (a carriage on a museum lawn, a lion's claws).
 - End with a question that invites comments, e.g. "Which crossing do you use?"`;
 
 export type Progress = (msg: string) => void;
 
-async function research(topic: string, country: string, notes: string, log: Progress): Promise<string> {
+async function research(topic: string, country: string, notes: string, log: Progress, usage: Usage): Promise<string> {
   log('Researching sources on the web');
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     {
@@ -91,6 +109,7 @@ Note where sources disagree. Return compact research notes with a list of source
         messages,
       })
       .finalMessage();
+    addUsage(usage, msg);
     if (msg.stop_reason === 'refusal') throw new Error('Claude declined to research this topic.');
     if (msg.stop_reason === 'pause_turn') {
       messages.push({ role: 'assistant', content: msg.content });
@@ -108,7 +127,8 @@ export async function writeStory(
   opts: { topic: string; country: string; notes: string; handle: string },
   log: Progress,
 ): Promise<Story & { _photoQueries: Record<string, string> }> {
-  const notes = await research(opts.topic, opts.country, opts.notes, log);
+  const usage: Usage = { input: 0, output: 0, searches: 0 };
+  const notes = await research(opts.topic, opts.country, opts.notes, log, usage);
   log('Writing the script');
   const res = await client.beta.messages.parse({
     model: MODEL,
@@ -124,6 +144,9 @@ export async function writeStory(
       },
     ],
   });
+  addUsage(usage, res);
+  console.log('[writer] ' + costNote(usage));
+  log('Script written (' + costNote(usage) + ')');
   if (res.stop_reason === 'refusal') throw new Error('Claude declined to write this script.');
   const out = res.parsed_output;
   if (!out) throw new Error('The script came back in the wrong shape. Try again.');
