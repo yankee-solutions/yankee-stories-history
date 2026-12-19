@@ -87,6 +87,12 @@ export type Story = {
   voice: string;
   speed: number;
   pauses?: number; // pause length multiplier (1.3 = relaxed storyteller)
+  /** Narrator: the free local voice (default) or ElevenLabs. */
+  engine?: 'free' | 'elevenlabs';
+  elVoice?: string; // ElevenLabs voice_id
+  elVoiceName?: string;
+  elModel?: string; // eleven_multilingual_v2 | eleven_v4 | eleven_flash_v2_5
+  elSpeed?: number; // ElevenLabs speed, 0.7-1.2
   brand: Brand;
   credits: string;
   places: Record<string, Place>;

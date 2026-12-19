@@ -9,6 +9,7 @@ import { MapPicker } from './MapPicker';
 import { MusicPanel } from './MusicPanel';
 import { PostKit } from './PostKit';
 import { PronCheck, PronIssue } from './PronCheck';
+import { ElevenVoice, elevenOf } from './ElevenVoice';
 import { Pronunciations } from './Pronunciations';
 
 const FPS = 30;
@@ -197,6 +198,7 @@ export function Editor({ id }: { id: string }) {
         <PronCheck
           issues={check.issues}
           voice={story.voice}
+          eleven={elevenOf(story)}
           onCancel={() => setCheck(null)}
           onDone={() => {
             const go = check.go;
@@ -206,7 +208,7 @@ export function Editor({ id }: { id: string }) {
         />
       )}
       {showKit && <PostKit id={id} onClose={() => setShowKit(false)} />}
-      {showPron && <Pronunciations voice={story.voice} onClose={() => setShowPron(false)} onSaved={() => setVoiceStale(true)} />}
+      {showPron && <Pronunciations voice={story.voice} eleven={elevenOf(story)} onClose={() => setShowPron(false)} onSaved={() => setVoiceStale(true)} />}
       {(job || msg) && (
         <div className={'status' + (msg ? ' err' : '')}>
           {job && (
@@ -310,9 +312,24 @@ export function Editor({ id }: { id: string }) {
 
           <details className="panel" open>
             <summary>
-              🎙 Voice <span className="sub">{VOICES.find(([v]) => v === story.voice)?.[1] ?? story.voice}</span>
+              🎙 Voice{' '}
+              <span className="sub">
+                {story.engine === 'elevenlabs' ? 'ElevenLabs' + (story.elVoiceName ? ' · ' + story.elVoiceName : '') : VOICES.find(([v]) => v === story.voice)?.[1] ?? story.voice}
+              </span>
             </summary>
             <div className="pbody">
+              <div className="segmented" style={{ marginBottom: 10 }}>
+                <button className={story.engine !== 'elevenlabs' ? 'on' : ''} onClick={() => update((s) => void (s.engine = 'free'), true)}>
+                  Free voice
+                </button>
+                <button className={story.engine === 'elevenlabs' ? 'on' : ''} onClick={() => update((s) => void (s.engine = 'elevenlabs'), true)}>
+                  ElevenLabs
+                </button>
+              </div>
+              {story.engine === 'elevenlabs' ? (
+                <ElevenVoice story={story} update={update} />
+              ) : (
+              <>
               <label>
                 Narrator
                 <select value={story.voice} onChange={(e) => update((s) => void (s.voice = e.target.value), true)}>
@@ -348,6 +365,8 @@ export function Editor({ id }: { id: string }) {
                   <input type="range" min={0.6} max={2} step={0.1} value={story.pauses ?? 1.3} onChange={(e) => update((s) => void (s.pauses = Number(e.target.value)), true)} />
                 </label>
               </details>
+              </>
+              )}
               <div className="row">
                 <button className="ghost small grow" onClick={() => setShowPron(true)}>
                   Pronunciations

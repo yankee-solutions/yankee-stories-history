@@ -83,7 +83,45 @@ const wrap =
       .catch((e) => res.status(e.status ?? 500).json({ error: String(e.message ?? e) }));
 
 app.get('/api/config', (_req, res) =>
-  res.json({ claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN), mapCredit: mapProvider().credit }),
+  res.json({
+    claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+    eleven: !!process.env.ELEVENLABS_API_KEY,
+    mapCredit: mapProvider().credit,
+  }),
+);
+
+// ElevenLabs: the account's voices and credits left (the key stays on the server)
+async function eleven(pathAndQuery: string) {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw Object.assign(new Error('ElevenLabs is not set up: add the ELEVENLABS_API_KEY secret in Cloudflare.'), { status: 400 });
+  const r = await fetch('https://api.elevenlabs.io' + pathAndQuery, { headers: { 'xi-api-key': key }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw Object.assign(new Error(`ElevenLabs said ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: 502 });
+  return r.json() as Promise<any>;
+}
+app.get(
+  '/api/eleven/voices',
+  wrap(async (req) => {
+    const q = new URLSearchParams({ page_size: '100', sort: 'name', sort_direction: 'asc' });
+    if (req.query.search) q.set('search', String(req.query.search).slice(0, 60));
+    const d = await eleven('/v2/voices?' + q);
+    return (d.voices ?? []).map((v: any) => ({
+      id: v.voice_id,
+      name: v.name,
+      category: v.category,
+      accent: v.labels?.accent ?? '',
+      gender: v.labels?.gender ?? '',
+      age: v.labels?.age ?? '',
+      description: v.labels?.description ?? v.description ?? '',
+      preview: v.preview_url ?? '',
+    }));
+  }),
+);
+app.get(
+  '/api/eleven/usage',
+  wrap(async () => {
+    const d = await eleven('/v1/user/subscription');
+    return { tier: d.tier, used: d.character_count, limit: d.character_limit, resets: d.next_character_count_reset_unix ?? null };
+  }),
 );
 
 app.get(
@@ -263,12 +301,17 @@ app.post(
     const text = String(req.body?.text ?? '').slice(0, 300);
     const voice = String(req.body?.voice ?? 'am_michael');
     if (!/^[a-z]{2}_[a-z]+$/.test(voice)) throw Object.assign(new Error('bad voice'), { status: 400 });
+    const el = req.body?.eleven;
+    const elevenOpts =
+      el && typeof el.elVoice === 'string' && /^[A-Za-z0-9]{8,40}$/.test(el.elVoice)
+        ? { elVoice: el.elVoice, elModel: /^eleven_[a-z0-9_]+$/.test(el.elModel ?? '') ? el.elModel : undefined, elSpeed: Number(el.elSpeed) || undefined }
+        : undefined;
     const use: Record<string, Pron> = {};
     for (const [k, v] of Object.entries(req.body?.use ?? {})) {
       const p = cleanPron(v);
       if (p) use[k] = p;
     }
-    const run = sayBusy.then(() => sayTest(text, voice, use, !!req.body?.raw));
+    const run = sayBusy.then(() => sayTest(text, voice, use, !!req.body?.raw, elevenOpts));
     sayBusy = run.catch(() => undefined);
     const file = await run;
     res.type('audio/wav').send(fs.readFileSync(file));

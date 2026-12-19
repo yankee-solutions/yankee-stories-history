@@ -406,3 +406,14 @@ img, video, canvas { max-width: 100%; }
   .pron-check { max-height: calc(100vh - 20px); overflow-y: auto; }
   .check-row .phoneonly { display: inline !important; }
 }
+
+/* ElevenLabs narrator */
+.elsetup { line-height: 1.5; }
+.elsetup code { color: var(--cyan); }
+.elcredits { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; padding: 8px 10px; border-radius: 10px; background: rgba(62, 240, 224, .08); margin-bottom: 10px; }
+.elcredits.low { background: rgba(255, 61, 127, .12); }
+.elvoices { max-height: 260px; overflow-y: auto; display: grid; gap: 4px; margin-bottom: 8px; }
+.elvoice { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; align-items: center; }
+.elvoice .elpick { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; background: transparent; border: 1px solid rgba(255, 255, 255, .08); border-radius: 10px; min-width: 0; }
+.elvoice .elpick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.elvoice.on .elpick { border-color: var(--lime, #c8f53a); background: rgba(200, 245, 58, .08); }

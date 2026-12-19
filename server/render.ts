@@ -89,26 +89,17 @@ export async function checkPronunciations(story: Story): Promise<PronIssue[]> {
 }
 
 /** The narration, voice settings and pronunciations that the current audio was made from. */
+const useEleven = (s: Story) => s.engine === 'elevenlabs' && !!s.elVoice;
 const voiceKey = (s: Story, say: Record<string, Pron>) =>
-  JSON.stringify({ v: s.voice, sp: s.speed, ps: s.pauses ?? 1.3, say, n: s.scenes.map((x) => [x.id, x.narration]) });
+  JSON.stringify({
+    v: s.voice, sp: s.speed, ps: s.pauses ?? 1.3, say, n: s.scenes.map((x) => [x.id, x.narration]),
+    ...(useEleven(s) ? { el: [s.elVoice, s.elModel ?? '', s.elSpeed ?? 0.95] } : {}),
+  });
 
-export async function makeVoice(id: string, story: Story, log: Log): Promise<Timing> {
-  await ensureDir(`projects/${id}`);
-  const dir = path.join(PROJECTS, id);
-  const keyFile = path.join(dir, 'voice.key');
-  const timingFile = path.join(dir, 'timing.json');
-  const say = readPronunciations();
-  if (fs.existsSync(keyFile) && fs.readFileSync(keyFile, 'utf8') === voiceKey(story, say) && fs.existsSync(timingFile)) {
-    log('Narration unchanged, reusing voice');
-    return JSON.parse(fs.readFileSync(timingFile, 'utf8'));
-  }
-  const input = path.join(dir, 'voice-input.json');
-  fs.writeFileSync(
-    input,
-    JSON.stringify({ voice: story.voice, speed: story.speed, pauses: story.pauses ?? 1.3, pronunciations: say, scenes: story.scenes.map((s) => ({ id: s.id, text: s.narration })) }),
-  );
-  await new Promise<void>((resolve, reject) => {
-    const p = spawn(PY, [path.join(ROOT, 'voice', 'voice.py'), input, dir], { stdio: ['ignore', 'pipe', 'pipe'] });
+/** Run a voice script, passing its {"log"} lines on. Resolves with the exit code. */
+function runVoice(script: string, args: string[], log: Log): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const p = spawn(PY, [path.join(ROOT, 'voice', script), ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
     p.stdout.on('data', (d) =>
       String(d)
@@ -123,9 +114,48 @@ export async function makeVoice(id: string, story: Story, log: Log): Promise<Tim
         }),
     );
     p.stderr.on('data', (d) => (err += d));
-    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error('Voice failed: ' + err.slice(-800)))));
+    p.on('close', (code) => (code === 0 || code === 3 ? resolve(code) : reject(new Error('Voice failed: ' + err.slice(-800)))));
   });
-  fs.writeFileSync(keyFile, voiceKey(story, say));
+}
+
+/** Characters ElevenLabs will bill for this story (about one credit each on the standard models). */
+export function elevenCharacters(story: Story) {
+  return story.scenes.reduce((n, s) => n + s.narration.trim().length, 0);
+}
+
+export async function makeVoice(id: string, story: Story, log: Log): Promise<Timing> {
+  await ensureDir(`projects/${id}`);
+  const dir = path.join(PROJECTS, id);
+  const keyFile = path.join(dir, 'voice.key');
+  const timingFile = path.join(dir, 'timing.json');
+  const say = readPronunciations();
+  if (fs.existsSync(keyFile) && fs.readFileSync(keyFile, 'utf8') === voiceKey(story, say) && fs.existsSync(timingFile)) {
+    log('Narration unchanged, reusing voice');
+    return JSON.parse(fs.readFileSync(timingFile, 'utf8'));
+  }
+  const input = path.join(dir, 'voice-input.json');
+  fs.writeFileSync(
+    input,
+    JSON.stringify({
+      voice: story.voice, speed: story.speed, pauses: story.pauses ?? 1.3, pronunciations: say,
+      elVoice: story.elVoice, elModel: story.elModel, elSpeed: story.elSpeed,
+      scenes: story.scenes.map((s) => ({ id: s.id, text: s.narration })),
+    }),
+  );
+  let used = story;
+  if (useEleven(story)) {
+    log('Voicing with ElevenLabs' + (story.elVoiceName ? ` (${story.elVoiceName})` : ''));
+    const code = await runVoice('eleven.py', [input, dir], log);
+    if (code === 3) {
+      // out of credits: make the video anyway with the free voice
+      log('ElevenLabs credits are used up, so this video uses the free voice instead');
+      used = { ...story, engine: 'free' };
+      await runVoice('voice.py', [input, dir], log);
+    }
+  } else {
+    await runVoice('voice.py', [input, dir], log);
+  }
+  fs.writeFileSync(keyFile, voiceKey(used, say));
   return JSON.parse(fs.readFileSync(timingFile, 'utf8'));
 }
 
@@ -200,12 +230,20 @@ export async function renderStills(id: string, story: Story, timing: Timing, sec
  * Speak a short test line. `use` overrides entries of the shared list for this
  * test only; `raw` ignores the list (to hear how the voice says a word today).
  */
-export async function sayTest(text: string, voice: string, use: Record<string, Pron> = {}, raw = false): Promise<string> {
+export async function sayTest(
+  text: string, voice: string, use: Record<string, Pron> = {}, raw = false,
+  eleven?: { elVoice: string; elModel?: string; elSpeed?: number },
+): Promise<string> {
   const say = raw ? {} : { ...readPronunciations(), ...use };
   const out = path.join(DATA, 'say-test.wav');
   const input = path.join(DATA, 'say-test.json');
   fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(input, JSON.stringify({ text, voice, speed: 0.85, pauses: 1.3, pronunciations: say }));
+  fs.writeFileSync(input, JSON.stringify({ text, voice, speed: 0.85, pauses: 1.3, pronunciations: say, ...(eleven ?? {}) }));
+  if (eleven?.elVoice) {
+    const code = await runVoice('eleven.py', ['--say', input, out], () => undefined);
+    if (code === 3) throw new Error('ElevenLabs credits are used up.');
+    return out;
+  }
   await new Promise<void>((resolve, reject) => {
     const p = spawn(PY, [path.join(ROOT, 'voice', 'say.py'), input, out], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';

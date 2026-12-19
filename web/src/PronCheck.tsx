@@ -31,7 +31,7 @@ function SourceTag({ r }: { r: PronIssue }) {
   );
 }
 
-export function PronCheck(props: { issues: PronIssue[]; voice: string; onDone: (saved: boolean) => void; onCancel: () => void }) {
+export function PronCheck(props: { issues: PronIssue[]; voice: string; eleven?: object; onDone: (saved: boolean) => void; onCancel: () => void }) {
   const [rows, setRows] = useState<Row[]>(() =>
     props.issues.map((i) => ({ ...i, choice: i.local || (i.source && i.source !== 'rules') ? 'local' : 'keep', spelled: '' })),
   );
@@ -46,7 +46,7 @@ export function PronCheck(props: { issues: PronIssue[]; voice: string; onDone: (
     setBusy(key);
     setMsg('');
     try {
-      await play({ voice: props.voice, ...body }, setMsg);
+      await play({ voice: props.voice, eleven: props.eleven, ...body }, setMsg);
     } catch (e: any) {
       setMsg(e.message);
     }

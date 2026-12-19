@@ -14,6 +14,7 @@ interface Env {
   STORE_SECRET: string;
   PUBLIC_URL: string;
   ANTHROPIC_API_KEY?: string;
+  ELEVENLABS_API_KEY?: string;
 }
 
 export class App extends Container<Env> {
@@ -26,6 +27,7 @@ export class App extends Container<Env> {
       ...(env.STORE ? { STORE_URL: `${env.PUBLIC_URL}/__store`, STORE_SECRET: env.STORE_SECRET } : {}),
       SELF_URL: 'http://localhost:8080',
       ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
+      ...(env.ELEVENLABS_API_KEY ? { ELEVENLABS_API_KEY: env.ELEVENLABS_API_KEY } : {}),
     };
   }
 }

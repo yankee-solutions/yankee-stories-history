@@ -6,7 +6,7 @@ type Pron = string | { ipa: string; hint?: string };
 // "Say it like" turns the row into a plain respelling.
 type Row = { word: string; say: string; ipa?: string };
 
-export function Pronunciations({ voice, onClose, onSaved }: { voice: string; onClose: () => void; onSaved: () => void }) {
+export function Pronunciations({ voice, eleven, onClose, onSaved }: { voice: string; eleven?: object; onClose: () => void; onSaved: () => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [playing, setPlaying] = useState('');
   const [msg, setMsg] = useState('');
@@ -45,7 +45,7 @@ export function Pronunciations({ voice, onClose, onSaved }: { voice: string; onC
     setMsg('');
     try {
       await save();
-      const r = await fetch('/api/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice }) });
+      const r = await fetch('/api/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice, eleven }) });
       if (!r.ok) throw new Error((await r.json()).error ?? 'Voice test failed');
       const audio = new Audio(URL.createObjectURL(await r.blob()));
       await audio.play();
