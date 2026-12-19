@@ -20,7 +20,7 @@ from wordfreq import zipf_frequency
 
 # longest first; (spelling, phoneme)
 CONS = [
-    ("ng'", "ŋ"), ("ng’", "ŋ"), ("ny", "nj"), ("ch", "tʃ"), ("sh", "ʃ"), ("th", "θ"),
+    ("ng'", "ŋ"), ("ng’", "ŋ"), ("ny", "ɲ"), ("ch", "tʃ"), ("sh", "ʃ"), ("th", "θ"),
     ("dh", "ð"), ("gh", "ɣ"), ("kh", "h"), ("ph", "f"), ("ng", "ŋɡ"),
     ("j", "dʒ"), ("y", "j"), ("r", "ɹ"), ("c", "k"), ("q", "k"), ("x", "ks"), ("g", "ɡ"),
     ("b", "b"), ("d", "d"), ("f", "f"), ("h", "h"), ("k", "k"), ("l", "l"), ("m", "m"),
@@ -29,11 +29,13 @@ CONS = [
 # phoneme for a vowel: (unstressed, stressed)
 VOW = {"a": ("ɑ", "ɑː"), "e": ("ɛ", "ɛ"), "i": ("i", "iː"), "o": ("oʊ", "oʊ"), "u": ("u", "uː")}
 # how a vowel is shown to people in the hint
+DIPS = {"ai": "aɪ", "au": "aʊ", "oi": "ɔɪ", "ou": "oʊ"}
 HINT_V = {"a": "a", "e": "eh", "i": "i", "o": "o", "u": "u"}
-HINT_C = {"ŋ": "ng", "nj": "ny", "tʃ": "ch", "ʃ": "sh", "θ": "th", "ð": "dh", "ɣ": "gh",
+HINT_C = {"ŋ": "ng", "ɲ": "ny", "nj": "ny", "tʃ": "ch", "ʃ": "sh", "θ": "th", "ð": "dh", "ɣ": "gh",
           "ŋɡ": "ng", "dʒ": "j", "j": "y", "ɹ": "r", "ɡ": "g", "ks": "x"}
 
-WORD_RE = re.compile(r"[A-Za-z][A-Za-z'’]*[A-Za-z]|[A-Za-z]")
+# letters of any alphabet (Labouchère, Pétain), with an apostrophe inside (Ng'ang'a)
+WORD_RE = re.compile(r"[^\W\d_](?:[^\W\d_]|['’])*[^\W\d_]|[^\W\d_]")
 VOWELS = "aeiou"
 
 
@@ -114,6 +116,16 @@ def local_ipa(word: str):
     sylls = _syllables(_units(w))
     if not sylls:
         return "", word
+    # "ai", "au", "oi" are said as one sound (MAA-sai, NAI-ro-bi -> nai-RO-bi, RAI-la)
+    dip = []
+    for s_ in sylls:
+        if dip and s_["v"] in ("i", "u") and not s_["on"] and dip[-1]["v"] in ("a", "o") \
+                and not dip[-1]["coda"] and not dip[-1].get("dip"):
+            dip[-1]["dip"] = dip[-1]["v"] + s_["v"]
+            dip[-1]["coda"] = s_["coda"]
+        else:
+            dip.append(dict(s_))
+    sylls = dip
     # Swahili stress: second-to-last vowel, counting each vowel of a pair
     # (ha-ra-MBE-e, ta-A-rab). Syllables without a vowel (the m of Mtwapa) don't count.
     voiced0 = [k for k, s in enumerate(sylls) if s["v"]] or [0]
@@ -122,7 +134,8 @@ def local_ipa(word: str):
     # stressed if either half was
     merged, idx = [], []
     for k, s in enumerate(sylls):
-        if merged and s["v"] and not s["on"] and merged[-1]["v"] == s["v"] and not merged[-1]["coda"]:
+        if merged and s["v"] and not s["on"] and merged[-1]["v"] == s["v"] and not merged[-1]["coda"] \
+                and not merged[-1].get("dip"):
             merged[-1]["long"] = True
             merged[-1]["coda"] = s["coda"]
         else:
@@ -144,6 +157,8 @@ def local_ipa(word: str):
                 ph = "eɪ"
             if s.get("long"):
                 ph = {"a": "ɑː", "e": "ɛː", "i": "iː", "o": "oʊ", "u": "uː"}[v]
+            if s.get("dip"):
+                ph = DIPS[s["dip"]]
         else:
             ph = ""
         mark = "ˈ" if k == stress and multi else ""
@@ -159,6 +174,8 @@ def local_ipa(word: str):
             hv = "oh"
         if s.get("long"):
             hv = {"a": "aa", "e": "eh", "i": "ee", "o": "oh", "u": "oo"}[v]
+        if s.get("dip"):
+            hv = s["dip"]
         h = "".join(on_h) + hv + "".join(HINT_C.get(u[1], u[2]) for u in s["coda"])
         if hint and s["on"] and s["on"][0][1] in ("m", "n") and len(s["on"]) > 1 and sylls[k - 1]["v"]:
             hint[-1] += on_h[0].upper() if hint[-1].isupper() else on_h[0]
@@ -217,8 +234,17 @@ def _close(a: str, b: str) -> bool:
     return va == vb
 
 
+def _compound(word: str) -> bool:
+    """Two everyday English words joined (Whitehouse, Westgate, Riverside)."""
+    w = word.lower()
+    return any(zipf_frequency(w[:i], "en") >= 3.5 and zipf_frequency(w[i:], "en") >= 3.5
+               for i in range(3, len(w) - 2))
+
+
 def candidate(word: str) -> bool:
     if len(word) < 3:
+        return False
+    if _compound(word):
         return False
     z = zipf_frequency(word.lower(), "en")
     cap = word[0].isupper()
@@ -231,13 +257,16 @@ def candidate(word: str) -> bool:
     return cap and (z < 1.0 or (z < 2.6 and _plain(word)[-1] in VOWELS))
 
 
-def check(texts, english_ipa, known):
+def check(texts, english_ipa, known, names=None, online=None):
     """Find words in `texts` the voice is likely to say wrong.
 
     english_ipa(word) -> how the voice reads it today.
     known: words already in the pronunciation list or marked as fine (lowercase).
-    Returns [{word, count, now, suggest, hint, local}].
+    names: {word: respelling} checked list of Kenyan names.
+    online(words) -> {word: (ipa, source, url) or None} from dictionaries.
+    Returns [{word, count, now, suggest, hint, local, source, url}].
     """
+    names = {k.lower(): v for k, v in (names or {}).items() if not k.startswith("_")}
     seen = {}
     for t in texts:
         for m in WORD_RE.finditer(t):
@@ -248,12 +277,165 @@ def check(texts, english_ipa, known):
             if key in seen:
                 seen[key]["count"] += 1
                 continue
-            if not candidate(w):
+            listed = names.get(key)
+            if not listed and not candidate(w):
                 continue
             now = english_ipa(w)
             local = looks_local(w)
-            ipa, hint = local_ipa(w)
-            if local and _close(now, ipa):
+            if listed:
+                ipa, hint, source = hint_ipa(listed), listed, "list"
+            else:
+                (ipa, hint), source = local_ipa(w), "rules"
+            if (local or listed) and _close(now, ipa):
                 continue
-            seen[key] = {"word": w, "count": 1, "now": now, "suggest": ipa, "hint": hint, "local": local}
-    return list(seen.values())
+            seen[key] = {"word": w, "count": 1, "now": now, "suggest": ipa, "hint": hint, "local": local,
+                         "source": source, "url": ""}
+    # names not in the list: ask the dictionaries
+    ask = [r["word"] for r in seen.values() if r["source"] == "rules"]
+    if online and ask:
+        found = online(ask)
+        for r in seen.values():
+            hit = found.get(r["word"])
+            if not hit:
+                continue
+            ipa = from_dictionary_ipa(hit[0])
+            if not ipa:
+                continue
+            if _close(r["now"], ipa):
+                r["drop"] = True  # the dictionary agrees with how the voice says it already
+                continue
+            r.update(suggest=ipa, hint=ipa_hint(ipa), source=hit[1], url=hit[2], dict_ipa=hit[0])
+    return [r for r in seen.values() if not r.get("drop")]
+
+
+# ---- typed respellings ("NYAHN-za", "MAA-sai") ----------------------------------
+
+_RESPELL = [("ee", "i"), ("oo", "u"), ("eh", "e"), ("oh", "o"), ("ah", "a"), ("ay", "ei"), ("igh", "ai"), ("uh", "a")]
+NUCLEI = [("aa", "ɑː"), ("ai", "aɪ"), ("au", "aʊ"), ("oi", "ɔɪ"), ("ei", "eɪ"), ("ou", "oʊ"),
+          ("ii", "iː"), ("uu", "uː"), ("a", None), ("e", None), ("i", None), ("o", None), ("u", None)]
+
+
+def hint_ipa(hint: str) -> str:
+    """Phonemes for a respelling a person typed: syllables split by "-" or spaces, the
+    loud syllable in CAPITALS, letters read the Swahili way (a=ah, e=eh, i=ee, o=oh,
+    u=oo; "ah", "eh", "ee", "oh", "oo" also work). Without dashes the whole word goes
+    through the local rules."""
+    hint = hint.strip()
+    parts = [p for p in re.split(r"[-\s·.]+", hint) if p]
+    if len(parts) <= 1:
+        return local_ipa(_respell(hint))[0]
+    caps = [k for k, p in enumerate(parts) if p.isupper() and any(c.isalpha() for c in p)]
+    vowel_parts = [k for k, p in enumerate(parts) if re.search(r"[aeiouy]", p.lower())]
+    stress = caps[0] if len(caps) == 1 else (vowel_parts[-2] if len(vowel_parts) >= 2 else 0)
+    out = []
+    for k, p in enumerate(parts):
+        w = _respell(_plain(p))
+        on, i = [], 0
+        ph = ""
+        while i < len(w):
+            for sp, ipa in NUCLEI:
+                if w.startswith(sp, i):
+                    ph = ipa or VOW[sp][1 if k == stress else 0]
+                    i += len(sp)
+                    break
+            else:
+                for sp, c in CONS:
+                    if w.startswith(sp, i):
+                        on.append(c)
+                        i += len(sp)
+                        break
+                else:
+                    i += 1
+                continue
+            break
+        coda = "".join(c for _, c, _ in [u for u in _units(w[i:]) if u[0] == "C"])
+        mark = "ˈ" if k == stress else ""
+        out.append("".join(on) + mark + ph + coda)
+    return "".join(out)
+
+
+def _respell(w: str) -> str:
+    w = w.lower()
+    for a, b in _RESPELL:
+        w = re.sub(a + "(?![aeiou])" if a.endswith("h") else a, b, w)
+    return w
+
+
+# ---- IPA from dictionaries (Wiktionary, Wikipedia) -> the voice's symbols ----------
+
+_IPA_MAP = [("əʊ", "oʊ"), ("ʊəɹ", "ʊɹ"), ("ʊə", "ʊɹ"), ("ɪə", "ɪɹ"), ("eə", "ɛɹ"), ("ɓ", "b"), ("ɗ", "d"), ("ʄ", "ɟ"), ("ɠ", "ɡ"), ("g", "ɡ"), ("ⁿ", "n"), ("ᵐ", "m"), ("ᵑ", "ŋ"),
+            ("r", "ɹ"), ("ɾ", "ɹ"), ("ʀ", "ɹ"), ("ɫ", "l"), ("ʧ", "tʃ"), ("ʤ", "dʒ"), ("ɝ", "ɜɹ"),
+            ("ɐ", "ə"), ("ᵻ", "ɪ"), ("ʉ", "u"), ("ɵ", "ə"), ("ɘ", "ə"), ("ɯ", "u"), ("ʲ", "")]
+_VOC = set(" !\"(),.:;?AIOQSTWYabcdefhijklmnopqrstuvwxyzæçðøŋœɐɑɒɔɕɖəɚɛɜɟɡɣɤɥɨɪɯɰɲɳɴɸɹɻɽɾʁʂʃʈʊʋʌʎʒʔʝʣʤʥʦʧʨʰʲˈˌː̃βθχᵊᵝᵻ")
+_IPA_V = "aeiouæɑɒɔəɚɛɜɪʊʌyøœɨ"
+
+
+def from_dictionary_ipa(ipa: str) -> str:
+    """Clean an IPA transcription for the voice: first variant only, no brackets,
+    tone marks or syllable dots, symbols mapped to ones the voice knows, and the
+    stress mark moved to just before the vowel (how the voice expects it)."""
+    ipa = ipa.strip().strip("/[]")
+    ipa = re.split(r"\s*(?:,|~|;|/\s*/|\]\s*\[|\bor\b)\s*", ipa)[0].strip("/[] ")
+    ipa = unicodedata.normalize("NFD", ipa)
+    ipa = "".join(c for c in ipa if not unicodedata.combining(c) or c == "\u0303")
+    ipa = re.sub(r"[.‿()\u02e5-\u02e9ꜜꜛ↗↘]", "", ipa)
+    for a, b in _IPA_MAP:
+        ipa = ipa.replace(a, b)
+    # bare vowels in a dictionary transcription: Swahili/plain e, o, a sound like these
+    ipa = re.sub(r"e(?![ɪəː])", "ɛ", ipa)
+    ipa = re.sub(r"o(?![ʊː])", "oʊ", ipa)
+    ipa = re.sub(r"a(?![ɪʊː])", "ɑ", ipa)
+    ipa = ipa.replace("ˌ", "")
+    # stress before the vowel
+    out, pend = [], False
+    for c in ipa:
+        if c == "ˈ":
+            pend = True
+            continue
+        if pend and c in _IPA_V:
+            out.append("ˈ")
+            pend = False
+        out.append(c)
+    ipa = "".join(c for c in "".join(out) if c in _VOC).replace(" ", "")
+    # Swahili dictionaries often leave stress out: put it on the second-to-last vowel
+    if "ˈ" not in ipa:
+        vs = [m.start() for m in re.finditer("[" + _IPA_V + "]+", ipa)]
+        if len(vs) >= 2:
+            ipa = ipa[:vs[-2]] + "ˈ" + ipa[vs[-2]:]
+    return ipa
+
+
+_HINT_IPA = [("tʃ", "ch"), ("dʒ", "j"), ("ʃ", "sh"), ("ʒ", "zh"), ("θ", "th"), ("ð", "dh"), ("ŋɡ", "ng"), ("ŋ", "ng"),
+             ("ɲ", "ny"), ("ɟ", "j"), ("ɣ", "gh"), ("ɹ", "r"), ("ɡ", "g"), ("j", "y"),
+             ("aɪ", "ai"), ("aʊ", "au"), ("ɔɪ", "oi"), ("eɪ", "ay"), ("oʊ", "oh"), ("ɑː", "ah"), ("iː", "ee"),
+             ("uː", "oo"), ("ɜː", "ur"), ("ɔː", "aw"), ("ɑ", "a"), ("æ", "a"), ("ɛ", "eh"), ("ɪ", "i"),
+             ("ɒ", "o"), ("ɔ", "o"), ("ʊ", "u"), ("ʌ", "u"), ("ə", "a"), ("ɚ", "er"), ("ɜ", "ur"), ("ː", "")]
+
+
+_HINT_IPA += [("ʊə", "oo"), ("əʊ", "oh"), ("ɪə", "eer"), ("eə", "air")]
+_HINT_RE = re.compile("|".join(re.escape(a) for a, _ in sorted(_HINT_IPA, key=lambda x: -len(x[0]))))
+
+
+def ipa_hint(ipa: str) -> str:
+    """A rough people-readable respelling of phonemes ("ɲˈɑnzɑ" -> "NYAHN-za")."""
+    s = ipa
+    # syllables: break before the consonant that starts each later vowel group
+    groups = re.findall(r"[^" + _IPA_V + r"ˈ]*ˈ?[" + _IPA_V + r"ːɪʊ]+(?:[^" + _IPA_V + r"ˈ]*$)?", s)
+    if not groups:
+        return ipa
+    sy = []
+    for k, g in enumerate(groups):
+        if k and len(re.match(r"[^" + _IPA_V + r"ˈ]*", g).group(0)) > 1:
+            # move all but the last consonant to the syllable before
+            m = re.match(r"([^" + _IPA_V + r"ˈ]*)([^" + _IPA_V + r"ˈ])(.*)", g)
+            if m and m.group(1) not in ("t", "d"):
+                sy[-1] += m.group(1)
+                g = m.group(2) + m.group(3)
+        sy.append(g)
+    out = []
+    for g in sy:
+        loud = "ˈ" in g
+        h = g.replace("ˈ", "")
+        h = _HINT_RE.sub(lambda m: dict(_HINT_IPA)[m.group(0)], h)
+        out.append(h.upper() if loud and len(sy) > 1 else h)
+    return "-".join(out)

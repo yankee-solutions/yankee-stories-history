@@ -21,7 +21,7 @@ const PRON_FILE = path.join(DATA, 'pronunciations.json');
  * the voice reads as English ("Diani": "Diyani") or exact phonemes from the
  * local pronunciation rules ("Nyeri": { ipa: "ˈnjɛɾi", hint: "NYEH-ri" }).
  */
-export type Pron = string | { ipa: string; hint?: string };
+export type Pron = string | { ipa?: string; hint?: string };
 export function readPronunciations(): Record<string, Pron> {
   try {
     return JSON.parse(fs.readFileSync(PRON_FILE, 'utf8'));
@@ -36,6 +36,11 @@ export function writePronunciations(p: Record<string, Pron>) {
 /** Phonemes must stay within what the voice model knows; reject anything else. */
 export function cleanPron(v: unknown): Pron | null {
   if (typeof v === 'string') return v.trim() ? v.trim().slice(0, 80) : null;
+  // a typed respelling ("NYAN-za"): the voice works out the sounds with Swahili letter rules
+  if (v && typeof v === 'object' && typeof (v as any).ipa !== 'string' && typeof (v as any).hint === 'string') {
+    const hint = (v as any).hint.trim().slice(0, 60);
+    return /\p{L}/u.test(hint) ? { hint } : null;
+  }
   if (v && typeof v === 'object' && typeof (v as any).ipa === 'string') {
     const ipa = (v as any).ipa.trim();
     if (!ipa || ipa.length > 80 || !/^[a-zæçðøŋœɐɑɒɔɕɖəɚɛɜɟɡɣɤɥɨɪɯɰɲɳɴɸɹɻɽɾʁʂʃʈʊʋʌʎʒʔʝʣʤʥʦʧʨʰʲˈˌːβθχᵊ]+$/u.test(ipa)) return null;
@@ -61,13 +66,13 @@ export function addPronOk(words: string[]) {
   fs.writeFileSync(OK_FILE, JSON.stringify([...set].sort(), null, 2));
 }
 
-export type PronIssue = { word: string; count: number; now: string; suggest: string; hint: string; local: boolean };
+export type PronIssue = { word: string; count: number; now: string; suggest: string; hint: string; local: boolean; source: string; url: string };
 /** Words in the story the voice will probably say wrong and nobody has reviewed yet. */
 export async function checkPronunciations(story: Story): Promise<PronIssue[]> {
   const known = [...Object.keys(readPronunciations()), ...readPronOk()];
   const input = path.join(DATA, `pron-check-${process.pid}-${Date.now()}.json`);
   fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(input, JSON.stringify({ texts: story.scenes.map((s) => s.narration), known }));
+  fs.writeFileSync(input, JSON.stringify({ texts: story.scenes.map((s) => s.narration), known, cache: path.join(DATA, 'pron-online.json') }));
   try {
     const out = await new Promise<string>((resolve, reject) => {
       const p = spawn(PY, [path.join(ROOT, 'voice', 'pron_check.py'), input], { stdio: ['ignore', 'pipe', 'pipe'] });

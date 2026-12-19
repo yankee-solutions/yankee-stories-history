@@ -2,7 +2,7 @@
 // let the user hear both versions and pick one. Answers are remembered.
 import React, { useState } from 'react';
 
-export type PronIssue = { word: string; count: number; now: string; suggest: string; hint: string; local: boolean };
+export type PronIssue = { word: string; count: number; now: string; suggest: string; hint: string; local: boolean; source?: string; url?: string };
 type Choice = 'local' | 'keep';
 type Row = PronIssue & { choice: Choice; spelled: string };
 
@@ -12,16 +12,35 @@ async function play(body: object, setMsg: (m: string) => void) {
   await new Audio(URL.createObjectURL(await r.blob())).play();
 }
 
+const SOURCE: Record<string, string> = { list: '✓ Kenyan names list', rules: 'Guess from Swahili spelling rules' };
+function SourceTag({ r }: { r: PronIssue }) {
+  const src = r.source ?? (r.local ? 'rules' : '');
+  const label = SOURCE[src] ?? (src ? '📖 ' + src : '');
+  const guess = src === 'rules' && !r.local;
+  return (
+    <div className={'muted small src' + (src === 'list' ? ' src-ok' : '')}>
+      {r.url ? (
+        <a href={r.url} target="_blank" rel="noreferrer">
+          {label}
+        </a>
+      ) : (
+        label
+      )}
+      {guess && ' (not a Swahili-style word, so check it)'}
+    </div>
+  );
+}
+
 export function PronCheck(props: { issues: PronIssue[]; voice: string; onDone: (saved: boolean) => void; onCancel: () => void }) {
   const [rows, setRows] = useState<Row[]>(() =>
-    props.issues.map((i) => ({ ...i, choice: i.local ? 'local' : 'keep', spelled: '' })),
+    props.issues.map((i) => ({ ...i, choice: i.local || (i.source && i.source !== 'rules') ? 'local' : 'keep', spelled: '' })),
   );
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const line = (w: string) => `We are going to ${w}.`;
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   // what the "local" choice means for a row: the user's own spelling, or the rules' phonemes
-  const localEntry = (r: Row) => (r.spelled.trim() ? r.spelled.trim() : { ipa: r.suggest, hint: r.hint });
+  const localEntry = (r: Row) => (r.spelled.trim() ? { hint: r.spelled.trim() } : { ipa: r.suggest, hint: r.hint });
 
   async function hear(key: string, body: object) {
     setBusy(key);
@@ -55,8 +74,13 @@ export function PronCheck(props: { issues: PronIssue[]; voice: string; onDone: (
       <div className="card pron pron-check">
         <h2>Check names before voicing</h2>
         <p className="muted small">
-          The voice is American English, so it can get local names wrong. These words may sound off. Press ▶ to hear how it says them now and how
-          they sound with local pronunciation, then pick one. You only need to do this once per word; it's remembered for every story.
+          The voice is American English, so it can get local names wrong. Each suggestion comes from our checked list of Kenyan names, a
+          dictionary (Wiktionary or Wikipedia), or Swahili spelling rules. Press ▶ to hear both versions, then pick one. It's remembered for
+          every story.
+        </p>
+        <p className="muted small">
+          <b>To fix one yourself,</b> type it in syllables with the loud part in CAPITALS, e.g. <b>NYAN-za</b>, <b>MAA-sai</b>. Letters are read
+          the Swahili way: a = ah, e = eh, i = ee, o = oh, u = oo.
         </p>
         <div className="check-head">
           <span>Word</span>
@@ -65,20 +89,21 @@ export function PronCheck(props: { issues: PronIssue[]; voice: string; onDone: (
           <span>Use</span>
         </div>
         {rows.map((r, i) => (
-          <div className="check-row" key={r.word}>
+          <div className="check-row" key={r.word} title="">
             <div>
               <b>{r.word}</b>
               {r.count > 1 && <span className="muted small"> ×{r.count}</span>}
-              {!r.local && <div className="muted small">not a Swahili-style word, so the suggestion is a guess</div>}
+              <SourceTag r={r} />
             </div>
             <button className="small ghost" disabled={!!busy} onClick={() => hear(r.word + ':now', { text: line(r.word), raw: true })} title="How the voice says it now">
               {busy === r.word + ':now' ? '…' : '▶'}
+              <span className="phoneonly"> now</span>
             </button>
             <div className="sugg">
               <input
                 value={r.spelled || r.hint}
                 onChange={(e) => set(i, { spelled: e.target.value, choice: 'local' })}
-                title="Shown as a guide. Type your own spelling of how it sounds to change it, e.g. Diyani."
+                title="Type it in syllables with the loud part in CAPITALS, e.g. NYAN-za"
               />
               <button
                 className="small ghost"
@@ -87,6 +112,7 @@ export function PronCheck(props: { issues: PronIssue[]; voice: string; onDone: (
                 title="Hear the local pronunciation"
               >
                 {busy === r.word + ':local' ? '…' : '▶'}
+                <span className="phoneonly"> local</span>
               </button>
             </div>
             <div className="seg">

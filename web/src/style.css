@@ -389,3 +389,20 @@ img, video, canvas { max-width: 100%; }
   .ebar > button.primary { flex: 0 0 auto; }
   .top { padding-top: 8px; padding-bottom: 8px; }
 }
+
+.pron-check .src { margin-top: 2px; }
+.pron-check .src a { color: inherit; text-decoration: underline dotted; }
+.pron-check .src-ok { color: #4fd1a5; }
+@media (max-width: 640px) {
+  .check-head { display: none; }
+  .check-row { grid-template-columns: 70px minmax(0, 1fr); grid-template-areas: 'w w' 'now sugg' 'use use'; gap: 8px; padding: 12px 0; }
+  .check-row > :nth-child(1) { grid-area: w; }
+  .check-row > :nth-child(2) { grid-area: now; height: 40px; }
+  .check-row > .sugg { grid-area: sugg; }
+  .check-row > .seg { grid-area: use; }
+  .check-row > .seg button { flex: 1; height: 38px; }
+  .check-row .sugg input { min-width: 0; height: 40px; }
+  .check-row .sugg { grid-template-columns: minmax(0, 1fr) 70px; }
+  .pron-check { max-height: calc(100vh - 20px); overflow-y: auto; }
+  .check-row .phoneonly { display: inline !important; }
+}

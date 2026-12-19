@@ -56,6 +56,11 @@ def speech_input(text, prons, tokenizer):
     """Return (input, is_phonemes) for Kokoro's create()."""
     respell = {w: v for w, v in prons.items() if isinstance(v, str)}
     ipa = {w.lower(): v["ipa"] for w, v in prons.items() if isinstance(v, dict) and v.get("ipa")}
+    # typed respellings ("NYAN-za") are read with the Swahili letter rules
+    for w, v in prons.items():
+        if isinstance(v, dict) and not v.get("ipa") and v.get("hint"):
+            from lexicon import hint_ipa
+            ipa[w.lower()] = hint_ipa(v["hint"])
     text = normalise_numbers(apply_pronunciations(text, respell))
     if not ipa:
         return text, False
