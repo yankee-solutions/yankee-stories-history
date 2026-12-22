@@ -1,5 +1,5 @@
 # Quick update: reuse the last full image and swap in the app code.
-# Use when only app code, fonts or music changed (not Python or npm runtime deps).
+# Use when app code, fonts or music changed. New npm packages: copy them into deploy/build/extra_modules first.
 # Usage: docker build -f deploy/Dockerfile.update --build-arg BASE=storymaps:v2 -t storymaps:v3 .
 ARG BASE
 FROM ${BASE}
@@ -14,4 +14,6 @@ COPY examples examples
 COPY data/pronunciations.json data/pron-ok.json /app/seed/
 COPY deploy/build/seed /app/seed/projects
 ENV STORYMAPS_SEED=/app/seed/projects
+# new npm packages, copied from a local install (the build has no registry access)
+COPY deploy/build/extra_modules /app/node_modules/
 RUN rm -rf web/dist && npx vite build web

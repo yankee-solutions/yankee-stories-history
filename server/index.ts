@@ -4,7 +4,7 @@ import path from 'node:path';
 import multer from 'multer';
 import type { Story } from '../remotion/types.js';
 import { LANGUAGES, type Language } from '../remotion/languages.js';
-import { getTile, mapProvider, savePhoto, saveVideo, searchPhotos, searchVideos } from './assets.js';
+import { getDem, getTile, mapProvider, savePhoto, saveVideo, searchPhotos, searchVideos } from './assets.js';
 import { PORT, PROJECTS, ROOT } from './paths.js';
 import { ensureDir, ensureLocal, hasFile, restore, startSync, syncProblems } from './sync.js';
 import {
@@ -556,7 +556,13 @@ app.get('/tiles/:z/:x/:y', async (req, res) => {
   const [z, x, y] = [req.params.z, req.params.x, req.params.y].map(Number);
   const buf = await getTile(z, x, y);
   if (!buf) return res.status(404).end();
-  res.set('Cache-Control', 'public, max-age=604800').type('image/jpeg').send(buf);
+  res.set({ 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' }).type('image/jpeg').send(buf);
+});
+app.get('/dem/:z/:x/:y', async (req, res) => {
+  const [z, x, y] = [req.params.z, req.params.x, req.params.y].map(Number);
+  const buf = await getDem(z, x, y);
+  if (!buf) return res.status(404).end();
+  res.set({ 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' }).type('image/png').send(buf);
 });
 app.use('/files', async (req, _res, next) => {
   await ensureLocal(path.join('projects', decodeURIComponent(req.path))).catch(() => false);

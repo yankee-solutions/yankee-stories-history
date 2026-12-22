@@ -223,3 +223,32 @@ export async function saveVideo(projectDir: string, input: string, maxSeconds = 
   const dur = Number((await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out])).trim()) || 0;
   return { src: name, duration: Math.round(dur * 100) / 100 };
 }
+
+// ---------- elevation (AWS Terrain Tiles, free, terrarium encoding) ----------
+const demInflight = new Map<string, Promise<Buffer | null>>();
+export async function getDem(z: number, x: number, y: number): Promise<Buffer | null> {
+  if (!(z >= 0 && z <= 15)) return null;
+  const file = path.join(DATA, 'dem', String(z), String(x), `${y}.png`);
+  if (fs.existsSync(file)) return fs.readFileSync(file);
+  if (!demInflight.has(file)) {
+    demInflight.set(
+      file,
+      (async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, { signal: AbortSignal.timeout(15000) });
+            if (!r.ok) return null;
+            const buf = Buffer.from(await r.arrayBuffer());
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, buf);
+            return buf;
+          } catch {
+            await new Promise((res) => setTimeout(res, 500 * (attempt + 1)));
+          }
+        }
+        return null;
+      })().finally(() => demInflight.delete(file)),
+    );
+  }
+  return demInflight.get(file)!;
+}

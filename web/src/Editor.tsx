@@ -466,6 +466,20 @@ export function Editor({ id }: { id: string }) {
                   );
                 })}
               </div>
+              <label style={{ marginBottom: 6 }}>Map</label>
+              <div className="segmented">
+                <button className={!story.style?.map3d ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, map3d: false }))}>
+                  Flat satellite
+                </button>
+                <button className={story.style?.map3d ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, map3d: true }))}>
+                  3D landscape
+                </button>
+              </div>
+              {story.style?.map3d && (
+                <p className="muted small" style={{ marginTop: 6 }}>
+                  Real hills, valleys and sky. Renders about 3× slower (around 45 min for a 90-second video). Pins and routes sit on the land.
+                </p>
+              )}
               <label style={{ marginBottom: 6 }}>Captions</label>
               <div className="segmented">
                 <button className={(story.style?.captions ?? 'pop') === 'pop' ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, captions: 'pop' }))}>

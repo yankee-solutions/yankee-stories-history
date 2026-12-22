@@ -44,6 +44,8 @@ export type CaptionMode = 'pop' | 'phrase' | 'explainer';
 export type StyleSettings = {
   text?: TextStyle;
   captions?: CaptionMode;
+  /** Real 3D landscape (hills, valleys, sky) instead of the flat satellite map. */
+  map3d?: boolean;
 };
 
 export type Photo = {

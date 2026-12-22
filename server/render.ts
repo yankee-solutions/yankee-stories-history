@@ -13,6 +13,8 @@ import { ensureDir } from './sync.js';
 export type Log = (msg: string, progress?: number) => void;
 
 const PY = process.env.STORYMAPS_PYTHON ?? path.join(ROOT, '.venv', 'bin', 'python');
+/** Software WebGL (no graphics card on the server) for the 3D map. */
+const GL = { gl: (process.env.SM_GL ?? 'swangle') as 'swangle' | 'angle' | 'swiftshader' | 'egl' | 'vulkan' };
 const BROWSER = process.env.REMOTION_BROWSER ?? (fs.existsSync('/opt/pw-browsers/chromium_headless_shell') ? '/opt/pw-browsers/chromium_headless_shell' : undefined);
 
 const PRON_FILE = path.join(DATA, 'pronunciations.json');
@@ -195,7 +197,7 @@ export async function renderVideo(id: string, story: Story, log: Log, opts: { sc
   log('Preparing video engine');
   const serveUrl = await getBundle();
   const inputProps = storyProps(id, story, timing, true);
-  const composition = await selectComposition({ serveUrl, id: 'Story', inputProps, browserExecutable: BROWSER });
+  const composition = await selectComposition({ serveUrl, id: 'Story', inputProps, browserExecutable: BROWSER, chromiumOptions: GL });
   const out = opts.out ?? path.join(PROJECTS, id, 'video.mp4');
   const tmp = out + '.part.mp4';
   log('Rendering video', 0);
@@ -212,8 +214,9 @@ export async function renderVideo(id: string, story: Story, log: Log, opts: { sc
     outputLocation: tmp,
     scale: opts.scale ?? 1,
     frameRange: opts.frameRange ?? null,
-    concurrency: Math.max(1, Math.min(8, os.cpus().length)),
+    concurrency: story.style?.map3d ? Math.max(1, Math.min(4, os.cpus().length)) : Math.max(1, Math.min(8, os.cpus().length)),
     browserExecutable: BROWSER,
+    chromiumOptions: GL,
     timeoutInMilliseconds: 120000,
     onProgress: ({ progress }) => log('Rendering video', progress),
   });
@@ -226,13 +229,13 @@ export async function renderVideo(id: string, story: Story, log: Log, opts: { sc
 export async function renderStills(id: string, story: Story, timing: Timing, seconds: number[], outDir: string, compositionId = 'Story'): Promise<string[]> {
   const serveUrl = await getBundle();
   const inputProps = storyProps(id, story, timing, false);
-  const composition = await selectComposition({ serveUrl, id: compositionId, inputProps, browserExecutable: BROWSER });
+  const composition = await selectComposition({ serveUrl, id: compositionId, inputProps, browserExecutable: BROWSER, chromiumOptions: GL });
   fs.mkdirSync(outDir, { recursive: true });
   const outs: string[] = [];
   for (const sec of seconds) {
     const frame = Math.max(0, Math.min(composition.durationInFrames - 1, Math.round(sec * composition.fps)));
     const output = path.join(outDir, `still-${String(sec).replace('.', '_')}.jpg`);
-    await renderStill({ serveUrl, composition, inputProps, frame, output, imageFormat: 'jpeg', jpegQuality: 85, browserExecutable: BROWSER });
+    await renderStill({ serveUrl, composition, inputProps, frame, output, imageFormat: 'jpeg', jpegQuality: 85, browserExecutable: BROWSER, chromiumOptions: GL, timeoutInMilliseconds: 120000 });
     outs.push(output);
   }
   return outs;

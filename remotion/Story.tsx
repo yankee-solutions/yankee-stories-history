@@ -10,6 +10,7 @@ loadFonts();
 
 import { COLORS } from './colors';
 import { languageOf } from './languages';
+import { Terrain3D, type Projector } from './Terrain3D';
 import { Branding, ClipLayer, ExplainerCaption, GraphicLayer, HeadlineCard, headlineSeconds, phrases } from './Explainer';
 export { COLORS };
 export const OUTRO_SECONDS = 2.2;
@@ -153,16 +154,18 @@ function pointAlong(pts: [number, number][], f: number): [number, number, number
   return [pts[0][0], pts[0][1], 0];
 }
 
-const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: number; fps: number }> = ({
+const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: number; fps: number; proj?: Projector | null }> = ({
   props,
   scene,
   cam,
   local,
   fps,
+  proj,
 }) => {
   const { width: W, height: H } = useVideoConfig();
   const frame = Math.round(local * fps);
   const s = (p: LngLat): [number, number] => {
+    if (proj) return proj(p);
     const [x, y] = warp(toScreen(p, cam, W, H), cam, W, H);
     return [x, y];
   };
@@ -676,7 +679,13 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#0d2b2f' }}>
-      <MapStage cam={cam} W={W} H={H} tileUrl={props.tileUrl} />
+      {props.story.style?.map3d ? (
+        <Terrain3D cam={cam} W={W} H={H} tileUrl={props.tileUrl}>
+          {(proj) => proj && !inOutro && !sc.clip?.src && <Overlays props={props} scene={sp.scene} cam={cam} local={local} fps={fps} proj={proj} />}
+        </Terrain3D>
+      ) : (
+        <MapStage cam={cam} W={W} H={H} tileUrl={props.tileUrl} />
+      )}
       {!inOutro && sc.clip?.src && <ClipLayer key={'c' + idx} clip={sc.clip} src={asset(sc.clip.src)} local={local} len={len} fps={fps} />}
       {sp.scene.transition === 'cut' && idx > 0 && local < 0.2 && (
         <AbsoluteFill style={{ background: '#fff', opacity: 0.55 * (1 - local / 0.2) }} />
@@ -688,7 +697,7 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
             'linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 62%, rgba(0,0,0,.6) 100%)',
         }}
       />
-      {!inOutro && !sc.clip?.src && <Overlays props={props} scene={sp.scene} cam={cam} local={local} fps={fps} />}
+      {!inOutro && !sc.clip?.src && !props.story.style?.map3d && <Overlays props={props} scene={sp.scene} cam={cam} local={local} fps={fps} />}
       {!inOutro && sc.headline && <HeadlineCard key={'h' + idx} h={sc.headline} local={local} len={len} fps={fps} top={headlineTop} />}
       {!inOutro && g && <GraphicLayer key={'g' + idx} g={g} local={local} len={len} fps={fps} accent={props.story.brand.accent || COLORS.lime} top={graphicTop} />}
       {!inOutro && explainer && (sc.tag || sc.year) && (
