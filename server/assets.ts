@@ -137,7 +137,7 @@ export async function searchVideos(q: string, limit = 10): Promise<VideoHit[]> {
     generator: 'search',
     gsrnamespace: '6',
     gsrsearch: `${q} filetype:video`,
-    gsrlimit: String(limit * 2),
+    gsrlimit: String(Math.min(50, limit * 5)),
     prop: 'videoinfo',
     viprop: 'url|extmetadata|derivatives|size',
     viurlwidth: '480',
@@ -162,6 +162,8 @@ export async function searchVideos(q: string, limit = 10): Promise<VideoHit[]> {
     const m = vi.extmetadata ?? {};
     const license = strip(m.LicenseShortName?.value ?? '');
     if (!FREE.test(license)) continue;
+    // short clips only: long recordings (talks, documentaries) are huge downloads
+    if (!(Number(vi.duration) > 0 && Number(vi.duration) <= 300)) continue;
     // a transcoded copy between 360p and 720p: small and quick to download
     const ders = ((vi.derivatives ?? []) as { src: string; type: string; height?: number }[])
       .filter((d) => /webm|mp4/.test(d.type) && (d.height ?? 0) >= 360 && (d.height ?? 0) <= 720)
