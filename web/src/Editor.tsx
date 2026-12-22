@@ -11,6 +11,7 @@ import { MusicPanel } from './MusicPanel';
 import { PostKit } from './PostKit';
 import { PronCheck, PronIssue } from './PronCheck';
 import { ElevenVoice, elevenOf } from './ElevenVoice';
+import { SceneExtras } from './SceneExtras';
 import { Pronunciations } from './Pronunciations';
 
 const FPS = 30;
@@ -473,6 +474,9 @@ export function Editor({ id }: { id: string }) {
                 <button className={story.style?.captions === 'phrase' ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, captions: 'phrase' }))}>
                   Phrase, word lights up
                 </button>
+                <button className={story.style?.captions === 'explainer' ? 'on' : ''} onClick={() => update((s) => void (s.style = { ...s.style, captions: 'explainer' }))}>
+                  Explainer
+                </button>
               </div>
             </div>
           </details>
@@ -495,6 +499,38 @@ export function Editor({ id }: { id: string }) {
                 Page handle (shown on the video)
                 <input value={story.brand.handle} onChange={(e) => update((s) => void (s.brand.handle = e.target.value))} />
               </label>
+              <label>
+                Series label (top right, e.g. HISTORY, EXPLAINER; empty hides it)
+                <input value={story.brand.series ?? ''} onChange={(e) => update((s) => void (s.brand.series = e.target.value || undefined))} placeholder="History" />
+              </label>
+              <label style={{ marginBottom: 6 }}>Logo (top left)</label>
+              <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                {story.brand.logo && <img src={`/files/${id}/${story.brand.logo}`} alt="" style={{ height: 40, maxWidth: 140, objectFit: 'contain', background: '#0006', borderRadius: 6, padding: 4 }} />}
+                <label className="btn small ghost" style={{ margin: 0 }}>
+                  {story.brand.logo ? 'Change logo' : 'Upload logo'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const fd = new FormData();
+                      fd.append('file', f);
+                      const r = await fetch(`/api/projects/${id}/logo`, { method: 'POST', body: fd });
+                      const d = await r.json();
+                      if (r.ok) update((s) => void (s.brand.logo = d.src));
+                      else setMsg(d.error);
+                    }}
+                  />
+                </label>
+                {story.brand.logo && (
+                  <button className="small ghost" onClick={() => update((s) => void delete s.brand.logo)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              <p className="muted small">A PNG with a transparent background looks best.</p>
             </div>
           </details>
 
@@ -699,7 +735,7 @@ function SceneEditor(props: {
   const words = scene.narration.trim().split(/\s+/).filter(Boolean).length;
   const estimate = words / 2.1; // relaxed storyteller pace, about 125 words a minute
   const pinCount = (scene.pins ?? []).length + (scene.shapes ?? []).length;
-  const mediaCount = (scene.photo?.src ? 1 : 0) + (scene.song ? 1 : 0);
+  const mediaCount = (scene.photo?.src ? 1 : 0) + (scene.song ? 1 : 0) + (scene.clip?.src ? 1 : 0) + (scene.graphic ? 1 : 0) + (scene.headline ? 1 : 0);
   const move = (d: number) => (update((s) => s.scenes.splice(index + d, 0, ...s.scenes.splice(index, 1)), true), props.onSelect(index + d));
 
   return (
@@ -732,7 +768,7 @@ function SceneEditor(props: {
           Map <span className="count">{pinCount}</span>
         </button>
         <button className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>
-          Photo & song <span className="count">{mediaCount}</span>
+          Media & graphics <span className="count">{mediaCount}</span>
         </button>
       </div>
 
@@ -970,6 +1006,7 @@ function SceneEditor(props: {
                 <span className="hint">Shows when the scene has no photo. Add the real song later from TikTok's sound library.</span>
               </div>
             )}
+            <SceneExtras id={props.id} scene={scene} updateScene={updateScene} />
           </>
         )}
       </div>

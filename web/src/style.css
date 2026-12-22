@@ -421,3 +421,10 @@ img, video, canvas { max-width: 100%; }
 
 .trash { margin-top: 28px; }
 .trash-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; margin-top: 6px; }
+
+.cliphits { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 8px 0; max-height: 360px; overflow-y: auto; }
+.cliphit { display: flex; flex-direction: column; gap: 4px; padding: 6px; text-align: left; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; min-width: 0; color: var(--text); }
+.cliphit img, .cliphit .ph { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: #0008; }
+.cliphit span { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cliphit small { color: var(--muted); font-size: 11px; }
+.segmented.wrap { flex-wrap: wrap; }

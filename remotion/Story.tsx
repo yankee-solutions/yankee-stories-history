@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { flightBump, fly, MAX_TILT, project, stageSize, stageTransform, toScreen, unproject, warp } from './geo';
 import { TileMap } from './TileMap';
-import { FONT_BODY, FONT_CAPTION, FONT_TAG, loadFonts } from './fonts';
+import { FONT_BODY, FONT_CAPTION, FONT_SANS, FONT_TAG, loadFonts } from './fonts';
 import type { Camera, CaptionMode, LngLat, Scene, Song, StoryProps, TagColor, Word } from './types';
 import { LOOKS, lookOf, type Look } from './styles';
 
@@ -10,6 +10,7 @@ loadFonts();
 
 import { COLORS } from './colors';
 import { languageOf } from './languages';
+import { Branding, ClipLayer, ExplainerCaption, GraphicLayer, HeadlineCard, headlineSeconds, phrases } from './Explainer';
 export { COLORS };
 export const OUTRO_SECONDS = 2.2;
 
@@ -255,6 +256,24 @@ const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: 
                 boxShadow: '0 2px 8px rgba(0,0,0,.5)',
               }}
             />
+            {props.story.style?.captions === 'explainer' ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 20,
+                  left: 0,
+                  transform: 'translateX(-50%)',
+                  fontFamily: FONT_SANS,
+                  fontWeight: 700,
+                  fontSize: 36,
+                  color: '#fff',
+                  whiteSpace: 'nowrap',
+                  textShadow: '0 2px 10px rgba(0,0,0,.7), 0 1px 2px rgba(0,0,0,.6)',
+                }}
+              >
+                {pl.name}
+              </div>
+            ) : (
             <div
               style={{
                 position: 'absolute',
@@ -274,6 +293,7 @@ const Overlays: React.FC<{ props: StoryProps; scene: Scene; cam: Camera; local: 
             >
               {pl.name}
             </div>
+            )}
           </div>
         );
       })}
@@ -602,6 +622,21 @@ const SongCard: React.FC<{ song: Song; local: number; len: number; fps: number; 
   );
 };
 
+/** Explainer-mode headline: one clean line, e.g. "■ 2013 · LAGOS → NAIROBI", with an optional smaller line. */
+const Kicker: React.FC<{ year?: string; tag?: string; sub?: string; accent: string; local: number; fps: number; top: number }> = ({ year, tag, sub, accent, local, fps, top }) => {
+  const p = spring({ frame: local * fps - 3, fps, config: { damping: 18, stiffness: 160 } });
+  const line = [year, tag].filter(Boolean).join('  ·  ');
+  return (
+    <div style={{ position: 'absolute', top, left: 70, right: 70, opacity: p, transform: `translateY(${(1 - p) * -16}px)`, fontFamily: FONT_SANS, color: '#fff', textShadow: '0 2px 10px rgba(0,0,0,.6)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontWeight: 800, fontSize: 38, letterSpacing: 1.5, textTransform: 'uppercase' }}>
+        <span style={{ width: 16, height: 16, background: accent, flex: 'none', boxShadow: '0 0 0 3px rgba(0,0,0,.25)' }} />
+        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{line}</span>
+      </div>
+      {sub && <div style={{ fontWeight: 500, fontSize: 30, marginTop: 6, marginLeft: 30, opacity: 0.9 }}>{sub}</div>}
+    </div>
+  );
+};
+
 // ---------- composition ----------
 
 export const StoryVideo: React.FC<StoryProps> = (props) => {
@@ -620,10 +655,29 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
   const tagColor = COLORS[sp.scene.tagColor ?? 'lime'];
   const look = lookOf(props.story.style?.text);
   const capMode = props.story.style?.captions ?? 'pop';
+  const groups = useMemo(() => phrases(allWords), [allWords]);
+  const asset = (src: string) => (/^https?:|^data:/.test(src) ? src : props.assetBase + src);
+  const sc = sp.scene;
+  // where the explainer caption sits, so it never covers a headline clipping or a graphic
+  const g = sc.graphic;
+  const explainer = capMode === 'explainer';
+  // explainer mode: a small kicker line (year · headline) replaces the big stickers
+  const base = explainer && (sc.tag || sc.year) ? 380 : 320;
+  // while a headline clipping is up, the caption sits low (below where the map's pins are)
+  const capPlace: { top: number; align: 'left' | 'right' } = sc.headline && local < headlineSeconds(len) + 0.3
+    ? { top: 1180, align: 'left' }
+    : g && (g.kind === 'counter' || g.kind === 'timer')
+      ? { top: base + 10, align: 'right' }
+      : g?.kind === 'stat'
+        ? { top: base + 320, align: 'left' }
+        : { top: base + (explainer ? 0 : 160), align: 'left' };
+  const headlineTop = base - 20;
+  const graphicTop = sc.headline && local < headlineSeconds(len) + 0.3 ? base + 680 : g?.kind === 'bars' ? (explainer ? base + 300 : 330) : base;
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#0d2b2f' }}>
       <MapStage cam={cam} W={W} H={H} tileUrl={props.tileUrl} />
+      {!inOutro && sc.clip?.src && <ClipLayer key={'c' + idx} clip={sc.clip} src={asset(sc.clip.src)} local={local} len={len} fps={fps} />}
       {sp.scene.transition === 'cut' && idx > 0 && local < 0.2 && (
         <AbsoluteFill style={{ background: '#fff', opacity: 0.55 * (1 - local / 0.2) }} />
       )}
@@ -634,8 +688,13 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
             'linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 62%, rgba(0,0,0,.6) 100%)',
         }}
       />
-      {!inOutro && <Overlays props={props} scene={sp.scene} cam={cam} local={local} fps={fps} />}
-      {!inOutro && sp.scene.year && !(sp.scene.song && !sp.scene.photo) && (
+      {!inOutro && !sc.clip?.src && <Overlays props={props} scene={sp.scene} cam={cam} local={local} fps={fps} />}
+      {!inOutro && sc.headline && <HeadlineCard key={'h' + idx} h={sc.headline} local={local} len={len} fps={fps} top={headlineTop} />}
+      {!inOutro && g && <GraphicLayer key={'g' + idx} g={g} local={local} len={len} fps={fps} accent={props.story.brand.accent || COLORS.lime} top={graphicTop} />}
+      {!inOutro && explainer && (sc.tag || sc.year) && (
+        <Kicker key={'k' + idx} year={sc.year} tag={sc.tag} sub={sc.subtag} accent={tagColor} local={local} fps={fps} top={SAFE.chipTop + 10} />
+      )}
+      {!inOutro && !explainer && sp.scene.year && !(sp.scene.song && !sp.scene.photo) && (
         <YearStamp key={'y' + idx} year={sp.scene.year} local={local} fps={fps} top={yearTop(props, sp.scene, W, H)} font={look.caption.font} />
       )}
       {!inOutro && <PhotoCard props={props} scene={sp.scene} local={local} len={len} fps={fps} idx={idx} land={arrival(spans, idx)} />}
@@ -644,7 +703,7 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
       )}
 
       {/* headline chips */}
-      {!inOutro && sp.scene.tag && (
+      {!inOutro && !explainer && sp.scene.tag && !sc.headline && (
         <div style={{ position: 'absolute', top: SAFE.chipTop, width: '100%', textAlign: 'center' }}>
           <Chip text={sp.scene.tag} color={tagColor} size={70} delay={2} frame={sceneFrame} fps={fps} rot={-2} look={look} />
           {sp.scene.subtag && (
@@ -655,7 +714,17 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
         </div>
       )}
 
-      {!inOutro && <Caption words={allWords} t={t} fps={fps} look={look} mode={capMode} />}
+      {!inOutro &&
+        (capMode === 'explainer' ? (
+          <ExplainerCaption words={allWords} groups={groups} t={t} fps={fps} top={capPlace.top} align={capPlace.align} />
+        ) : (
+          <Caption words={allWords} t={t} fps={fps} look={look} mode={capMode} />
+        ))}
+      {!inOutro && sc.clip?.credit && (
+        <div style={{ position: 'absolute', bottom: SAFE.creditsBottom + 30, width: '100%', textAlign: 'center', fontFamily: FONT_BODY, fontWeight: 600, fontSize: 18, color: 'rgba(255,255,255,.7)', textShadow: '0 1px 4px rgba(0,0,0,.8)' }}>
+          Video: {sc.clip.credit}
+        </div>
+      )}
 
       {inOutro && (
         <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', background: 'rgba(5,15,18,.55)' }}>
@@ -668,20 +737,12 @@ export const StoryVideo: React.FC<StoryProps> = (props) => {
 
       {/* progress bar + handle + credits */}
       <div style={{ position: 'absolute', top: 0, left: 0, height: 10, width: (W * frame) / durationInFrames, background: props.story.brand.accent || COLORS.lime }} />
-      <div
-        style={{
-          position: 'absolute',
-          top: SAFE.handleTop,
-          left: 70,
-          fontFamily: FONT_BODY,
-          fontWeight: 800,
-          fontSize: 28,
-          color: 'rgba(255,255,255,.85)',
-          textShadow: '0 2px 8px rgba(0,0,0,.6)',
-        }}
-      >
-        {props.story.brand.handle}
-      </div>
+      <Branding
+        logo={props.story.brand.logo ? asset(props.story.brand.logo) : undefined}
+        handle={props.story.brand.handle}
+        series={props.story.brand.series}
+        top={SAFE.handleTop}
+      />
       <div
         style={{
           position: 'absolute',

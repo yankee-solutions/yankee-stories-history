@@ -284,9 +284,13 @@ export function postCaption(story: Story): string {
     .slice(0, 8);
   const lines = [first, question && question !== first ? question + ' 👇' : '', ''];
   const ui = languageOf(story.language).ui;
-  if (story.sources?.length) lines.push(ui.sources, ...story.sources.map((x) => `• ${x.title} ${x.url}`), '');
+  const heads = story.scenes.flatMap((s) => (s.headline?.url ? [{ title: `${s.headline.outlet}: ${s.headline.text}`, url: s.headline.url }] : []));
+  const srcs = [...(story.sources ?? []), ...heads.filter((h) => !story.sources?.some((x) => x.url === h.url))];
+  if (srcs.length) lines.push(ui.sources, ...srcs.map((x) => `• ${x.title} ${x.url}`), '');
   lines.push(story.credits);
   if (photoCredits.length) lines.push(...photoCredits);
+  const clipCredits = [...new Set(story.scenes.map((s) => s.clip?.src && s.clip.credit).filter(Boolean) as string[])];
+  if (clipCredits.length) lines.push(...clipCredits.map((c) => `Video: ${c}`));
   if (story.music?.src) lines.push(`Music: ${[story.music.title, story.music.artist].filter(Boolean).join(' – ')}${story.music.credit ? ` (${story.music.credit})` : ''}`);
   lines.push(ui.narration, '', tags.join(' '));
   return lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n').trim();

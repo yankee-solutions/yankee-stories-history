@@ -4,7 +4,7 @@ import path from 'node:path';
 import multer from 'multer';
 import type { Story } from '../remotion/types.js';
 import { LANGUAGES, type Language } from '../remotion/languages.js';
-import { getTile, mapProvider, savePhoto, searchPhotos } from './assets.js';
+import { getTile, mapProvider, savePhoto, saveVideo, searchPhotos, searchVideos } from './assets.js';
 import { PORT, PROJECTS, ROOT } from './paths.js';
 import { ensureDir, ensureLocal, hasFile, restore, startSync, syncProblems } from './sync.js';
 import {
@@ -173,7 +173,21 @@ app.post(
       const story = await writeStory({ topic, country, notes, handle, language }, log);
       // find a free-licence photo for every scene that asks for one
       const queries = story._photoQueries;
+      const vqueries = story._videoQueries;
       delete (story as Partial<typeof story>)._photoQueries;
+      delete (story as Partial<typeof story>)._videoQueries;
+      // free video clips the writer asked for
+      for (const sc of story.scenes) {
+        const q = vqueries[sc.id];
+        if (!q) continue;
+        log(`Finding a video clip: ${q}`);
+        try {
+          const hit = (await searchVideos(q, 1))[0];
+          if (hit) sc.clip = { ...(await saveVideo(dirOf(id), hit.url)), credit: hit.credit };
+        } catch {
+          /* the map stays */
+        }
+      }
       for (const sc of story.scenes) {
         const q = queries[sc.id];
         if (!q || !sc.photo) continue;
@@ -429,6 +443,44 @@ app.post(
     const ext = f.mimetype.includes('png') ? 'png' : 'jpg';
     const name = `photos/up-${Date.now().toString(36)}.${ext}`;
     fs.mkdirSync(path.join(dirOf(String(req.params.id)), 'photos'), { recursive: true });
+    fs.writeFileSync(path.join(dirOf(String(req.params.id)), name), f.buffer);
+    return { src: name };
+  }),
+);
+
+// video clips: Wikimedia Commons search, or your own footage
+app.get('/api/videos', wrap((req) => searchVideos(String(req.query.q ?? '').slice(0, 120))));
+app.post(
+  '/api/projects/:id/clips',
+  wrap(async (req) => {
+    const url = String(req.body?.url ?? '');
+    if (!/^https:\/\/upload\.wikimedia\.org\//.test(url)) throw Object.assign(new Error('Pick a clip from the search'), { status: 400 });
+    return saveVideo(dirOf(String(req.params.id)), url);
+  }),
+);
+const clipUpload = multer({ storage: multer.diskStorage({}), limits: { fileSize: 200 * 1024 * 1024 } });
+app.post(
+  '/api/projects/:id/clips/upload',
+  clipUpload.single('file'),
+  wrap(async (req) => {
+    const f = req.file;
+    if (!f || !/^video\//.test(f.mimetype)) throw Object.assign(new Error('Upload a video file'), { status: 400 });
+    try {
+      return await saveVideo(dirOf(String(req.params.id)), f.path);
+    } finally {
+      fs.rmSync(f.path, { force: true });
+    }
+  }),
+);
+// logo shown top left in the video
+app.post(
+  '/api/projects/:id/logo',
+  upload.single('file'),
+  wrap((req) => {
+    const f = req.file;
+    if (!f || !/^image\/(png|jpeg|webp|svg)/.test(f.mimetype)) throw Object.assign(new Error('Upload a PNG, JPG or SVG logo'), { status: 400 });
+    const ext = f.mimetype.includes('svg') ? 'svg' : f.mimetype.includes('png') ? 'png' : f.mimetype.includes('webp') ? 'webp' : 'jpg';
+    const name = `logo-${Date.now().toString(36)}.${ext}`;
     fs.writeFileSync(path.join(dirOf(String(req.params.id)), name), f.buffer);
     return { src: name };
   }),

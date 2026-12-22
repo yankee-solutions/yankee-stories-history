@@ -37,8 +37,9 @@ export type Transition = 'fly' | 'cut';
 
 /** Look of the on-screen text. */
 export type TextStyle = 'poster' | 'documentary' | 'archive' | 'street' | 'neon' | 'bold';
-/** pop = one big word at a time; phrase = a few words with the spoken one highlighted */
-export type CaptionMode = 'pop' | 'phrase';
+/** pop = one big word at a time; phrase = a few words with the spoken one highlighted;
+ * explainer = short lines of small words with one big word, near the top (news-explainer look) */
+export type CaptionMode = 'pop' | 'phrase' | 'explainer';
 
 export type StyleSettings = {
   text?: TextStyle;
@@ -48,6 +49,31 @@ export type StyleSettings = {
 export type Photo = {
   src: string; // URL or project asset path
   caption?: string;
+  credit?: string;
+};
+
+/** A real news headline shown as a newspaper clipping. Only ever a headline that was actually published. */
+export type Headline = {
+  outlet: string; // e.g. "The Standard"
+  date?: string; // as printed, e.g. "19 Dec 2026"
+  text: string;
+  /** words to mark with a highlighter */
+  highlight?: string[];
+  url?: string;
+};
+
+/** Small animated infographics. */
+export type Graphic =
+  | { kind: 'counter'; n: number; total?: number } // "3 of 10" list counter
+  | { kind: 'bars'; items: { label: string; value: number }[]; unit?: string } // horizontal bars that grow
+  | { kind: 'timer'; value: number; unit?: string; label?: string } // stopwatch running up to value
+  | { kind: 'stat'; value: string; label?: string }; // one big number
+
+/** A video clip that fills the screen for the scene (instead of the map). */
+export type Clip = {
+  src: string; // project file or URL
+  duration?: number; // seconds, so short clips loop
+  start?: number; // seconds into the clip
   credit?: string;
 };
 
@@ -66,6 +92,9 @@ export type Scene = {
   photo?: Photo;
   /** "Now playing" card for a song the scene talks about. */
   song?: Song;
+  headline?: Headline;
+  graphic?: Graphic;
+  clip?: Clip;
   /** Let the music play at full volume in this scene (e.g. to hear the song). */
   musicUp?: boolean;
   /** camera move while the scene plays (default push) */
@@ -79,6 +108,10 @@ export type Scene = {
 export type Brand = {
   handle: string; // e.g. @yourpage
   accent: string; // main highlight colour
+  /** logo image in the project folder, shown top left */
+  logo?: string;
+  /** series label top right, e.g. "HISTORY" or "EXPLAINER" */
+  series?: string;
 };
 
 export type Story = {

@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
-import type { Story } from '../remotion/types.js';
+import type { Graphic, Story } from '../remotion/types.js';
 import { languageOf, type Language } from '../remotion/languages.js';
 
 // Sonnet 5.5 costs half as much per token as Opus 5.5. STORYMAPS_WRITER_MODEL=claude-opus-5-5 switches back.
@@ -63,6 +63,26 @@ const StorySchema = z.object({
       song: z
         .object({ title: z.string(), artist: z.string(), year: z.string() })
         .describe('If this scene is about one song, its title/artist/year for a "Now playing" card; otherwise all empty strings'),
+      headline: z
+        .object({ outlet: z.string(), date: z.string(), text: z.string(), highlight: z.array(z.string()), url: z.string() })
+        .describe(
+          'A REAL published news headline from the research, shown as a newspaper clipping: outlet, date as printed, the exact headline, 1-2 words or short phrases to highlight, and its URL. ' +
+            'Only if the research notes contain that exact headline and URL; never write or paraphrase one. Otherwise all empty strings and an empty list.',
+        ),
+      graphic: z
+        .object({
+          kind: z.enum(['none', 'counter', 'bars', 'timer', 'stat']),
+          n: z.number().describe('counter: which item this is'),
+          total: z.number().describe('counter: how many items in the list, or 0'),
+          items: z.array(z.object({ label: z.string(), value: z.number() })).describe('bars: 2-5 labelled values from the research'),
+          value: z.string().describe('stat: the number as shown, e.g. "$14.50" or "32,000"; timer: the number only'),
+          unit: z.string().describe('bars/timer unit, e.g. "km", "min", "%"'),
+          label: z.string().describe('stat/timer: 2-6 words under the number'),
+        })
+        .describe('An optional infographic for this scene; kind "none" for most scenes. Numbers must come from the research.'),
+      videoQuery: z
+        .string()
+        .describe('Wikimedia Commons search terms for a real free video clip to show full screen instead of the map (e.g. "Mombasa ferry Likoni"), or empty. Use rarely: at most 2 scenes.'),
     }),
   ),
   coverText: z.string().describe('2-6 punchy words for the cover image, e.g. "HOW JUMIA STARTED"'),
@@ -82,7 +102,11 @@ Style:
 - Open with a bold statement or surprising fact, not a question: the first line must stop the scroll.
 - At most two numbers per scene; keep the rest for the caption. Listeners can't re-read.
 - Tell it as a story: a person, a moment, a detail people can picture (a carriage on a museum lawn, a lion's claws).
-- End with a question that invites comments, e.g. "Which crossing do you use?"`;
+- End with a question that invites comments, e.g. "Which crossing do you use?"
+Visual extras (use them to keep the eye busy, but never more than one per scene):
+- headline: when the research found a real news headline about the topic, show it once, early (scene 1 or 2). Copy it exactly with its outlet, date and URL. Never invent one.
+- graphic: a counter when the script walks through a numbered list ("reason 3 of 5"); bars to compare 2-5 numbers; a timer for a duration that matters (hours stuck, minutes to cross); a stat for one striking number. 2-4 graphics in a whole video.
+- videoQuery: a real clip of the place or thing, only where moving footage adds something the map can't (a ferry crossing, a train, a market). At most 2.`;
 
 /** The style rules plus how to write in the chosen language. */
 function styleFor(language?: string) {
@@ -90,6 +114,19 @@ function styleFor(language?: string) {
   let st = STYLE + `\n\nLanguage: ${lang.label}.\n${lang.writer}`;
   if (lang.id !== 'en') st = st.replace('("some records say...")', '(in the chosen language)').replace('e.g. "Which crossing do you use?"', 'in the chosen language');
   return st;
+}
+
+type RawGraphic = { kind: string; n: number; total: number; items: { label: string; value: number }[]; value: string; unit: string; label: string };
+/** The writer's flat graphic description as the renderer's Graphic, or nothing. */
+function toGraphic(g?: RawGraphic): Graphic | undefined {
+  if (!g) return undefined;
+  const unit = g.unit || undefined;
+  const label = g.label || undefined;
+  if (g.kind === 'counter' && g.n > 0) return { kind: 'counter', n: Math.round(g.n), total: g.total > 0 ? Math.round(g.total) : undefined };
+  if (g.kind === 'bars' && g.items?.length >= 2) return { kind: 'bars', items: g.items.slice(0, 5), unit };
+  if (g.kind === 'timer' && Number.parseFloat(g.value) > 0) return { kind: 'timer', value: Number.parseFloat(g.value), unit, label };
+  if (g.kind === 'stat' && g.value) return { kind: 'stat', value: g.value, label };
+  return undefined;
 }
 
 export type Progress = (msg: string) => void;
@@ -102,7 +139,8 @@ async function research(topic: string, country: string, notes: string, log: Prog
       content: `Research this history topic for a short video: "${topic}" (${country}).
 ${notes ? `Notes from the creator: ${notes}\n` : ''}
 Find dates, names, places (with precise coordinates where you can), numbers, and what the places look like today.
-Note where sources disagree. Return compact research notes with a list of source URLs at the end.`,
+Note where sources disagree. If you find news articles about it, copy 1-3 headlines exactly as published, each with the outlet, the date and the URL.
+Return compact research notes with a list of source URLs at the end.`,
     },
   ];
   // web search can pause a long turn; send it back to continue
@@ -135,7 +173,7 @@ Note where sources disagree. Return compact research notes with a list of source
 export async function writeStory(
   opts: { topic: string; country: string; notes: string; handle: string; language?: Language },
   log: Progress,
-): Promise<Story & { _photoQueries: Record<string, string> }> {
+): Promise<Story & { _photoQueries: Record<string, string>; _videoQueries: Record<string, string> }> {
   const usage: Usage = { input: 0, output: 0, searches: 0 };
   const notes = await research(opts.topic, opts.country, opts.notes, log, usage);
   log('Writing the script');
@@ -162,7 +200,8 @@ export async function writeStory(
 
   const ll = (a: number[]) => [a[0], a[1]] as [number, number];
   const photoQueries: Record<string, string> = {};
-  const story: Story & { _photoQueries: Record<string, string> } = {
+  const videoQueries: Record<string, string> = {};
+  const story: Story & { _photoQueries: Record<string, string>; _videoQueries: Record<string, string> } = {
     title: out.title,
     country: opts.country,
     language: opts.language && opts.language !== 'en' ? opts.language : undefined,
@@ -171,7 +210,8 @@ export async function writeStory(
     voice: 'am_michael',
     speed: 0.85,
     pauses: 1.3,
-    brand: { handle: opts.handle, accent: '#C8F53A' },
+    brand: { handle: opts.handle, accent: '#C8F53A', series: 'History' },
+    style: { captions: 'explainer' },
     credits: 'Imagery © Esri, Maxar, Earthstar Geographics · Map data © OpenStreetMap contributors',
     places: Object.fromEntries(out.places.map((p) => [p.id, { name: p.name, lngLat: ll(p.lngLat), color: p.color }])),
     shapes: Object.fromEntries(
@@ -182,6 +222,7 @@ export async function writeStory(
     ),
     scenes: out.scenes.map((s) => {
       if (s.photoQuery) photoQueries[s.id] = s.photoQuery;
+      if (s.videoQuery) videoQueries[s.id] = s.videoQuery;
       return {
         id: s.id,
         narration: s.narration,
@@ -194,12 +235,18 @@ export async function writeStory(
         shapes: s.shapes,
         photo: s.photoQuery ? { src: '', caption: s.photoCaption } : undefined,
         song: s.song?.title ? { title: s.song.title, artist: s.song.artist || undefined, year: s.song.year || undefined } : undefined,
+        headline:
+          s.headline?.text && s.headline.outlet && /^https?:\/\//.test(s.headline.url)
+            ? { outlet: s.headline.outlet, date: s.headline.date || undefined, text: s.headline.text, highlight: s.headline.highlight, url: s.headline.url }
+            : undefined,
+        graphic: toGraphic(s.graphic),
       };
     }),
     coverText: out.coverText || undefined,
     hashtags: out.hashtags?.map((h) => h.replace(/^#/, '')).filter(Boolean),
     sources: out.sources,
     _photoQueries: photoQueries,
+    _videoQueries: videoQueries,
   };
   return story;
 }
@@ -215,6 +262,7 @@ const TranslationSchema = z.object({
       tag: z.string(),
       subtag: z.string(),
       photoCaption: z.string(),
+      graphicLabel: z.string(),
     }),
   ),
 });
@@ -230,7 +278,7 @@ export async function translateStory(story: Story, language: Language, log: Prog
   const source = {
     title: story.title,
     coverText: story.coverText ?? '',
-    scenes: story.scenes.map((s) => ({ id: s.id, narration: s.narration, tag: s.tag ?? '', subtag: s.subtag ?? '', photoCaption: s.photo?.caption ?? '' })),
+    scenes: story.scenes.map((s) => ({ id: s.id, narration: s.narration, tag: s.tag ?? '', subtag: s.subtag ?? '', photoCaption: s.photo?.caption ?? '', graphicLabel: s.graphic && 'label' in s.graphic ? (s.graphic.label ?? '') : '' })),
   };
   const res = await client.beta.messages.parse({
     model: MODEL,
@@ -244,7 +292,7 @@ export async function translateStory(story: Story, language: Language, log: Prog
         role: 'user',
         content: `Here is a finished video script as JSON. Rewrite it in ${lang.label} so it sounds written in that language from the start, not translated.
 Keep every scene, its id and its order. Keep every fact, date, number and name exactly. Each scene says the same thing in about the same length, so the map moves still fit.
-Empty fields stay empty. Headlines stay short (max 4 words).
+Empty fields stay empty. Headlines (tag) stay short (max 4 words).
 
 ${JSON.stringify(source, null, 1)}`,
       },
@@ -268,6 +316,7 @@ ${JSON.stringify(source, null, 1)}`,
     sc.tag = t.tag || undefined;
     sc.subtag = t.subtag || undefined;
     if (sc.photo) sc.photo.caption = t.photoCaption;
+    if (sc.graphic && 'label' in sc.graphic && t.graphicLabel) sc.graphic.label = t.graphicLabel;
   }
   return copy;
 }
