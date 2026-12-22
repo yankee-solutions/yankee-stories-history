@@ -1,9 +1,10 @@
+import fs from 'node:fs';
 // Writes a story script with Claude: step 1 researches the topic on the web,
 // step 2 turns the research into the structured Story format the renderer draws.
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
-import type { Graphic, Story } from '../remotion/types.js';
+import type { Graphic, Headline, Story } from '../remotion/types.js';
 import { languageOf, type Language } from '../remotion/languages.js';
 
 // Sonnet 5.5 costs half as much per token as Opus 5.5. STORYMAPS_WRITER_MODEL=claude-opus-5-5 switches back.
@@ -64,22 +65,18 @@ const StorySchema = z.object({
         .object({ title: z.string(), artist: z.string(), year: z.string() })
         .describe('If this scene is about one song, its title/artist/year for a "Now playing" card; otherwise all empty strings'),
       headline: z
-        .object({ outlet: z.string(), date: z.string(), text: z.string(), highlight: z.array(z.string()), url: z.string() })
+        .string()
         .describe(
-          'A REAL published news headline from the research, shown as a newspaper clipping: outlet, date as printed, the exact headline, 1-2 words or short phrases to highlight, and its URL. ' +
-            'Only if the research notes contain that exact headline and URL; never write or paraphrase one. Otherwise all empty strings and an empty list.',
+          'A REAL published news headline from the research, as a newspaper clipping, written as: outlet | date as printed | exact headline | URL | words to highlight, comma-separated. ' +
+            'Example: "Business Daily | 12 Apr 2019 | Jumia shares soar on debut | https://... | soar". Only if the research notes contain that exact headline and URL; never write or paraphrase one. Otherwise empty.',
         ),
       graphic: z
-        .object({
-          kind: z.enum(['none', 'counter', 'bars', 'timer', 'stat']),
-          n: z.number().describe('counter: which item this is'),
-          total: z.number().describe('counter: how many items in the list, or 0'),
-          items: z.array(z.object({ label: z.string(), value: z.number() })).describe('bars: 2-5 labelled values from the research'),
-          value: z.string().describe('stat: the number as shown, e.g. "$14.50" or "32,000"; timer: the number only'),
-          unit: z.string().describe('bars/timer unit, e.g. "km", "min", "%"'),
-          label: z.string().describe('stat/timer: 2-6 words under the number'),
-        })
-        .describe('An optional infographic for this scene; kind "none" for most scenes. Numbers must come from the research.'),
+        .string()
+        .describe(
+          'An optional infographic, empty for most scenes. Numbers must come from the research. One of: ' +
+            '"stat: $14.50 | first share price" (one striking number), "counter: 3/5" (item 3 of a list of 5), ' +
+            '"bars: 2013=20, 2016=45, 2019=81 | k sellers" (2-5 values), "timer: 17 | min | stuck in traffic" (a duration).',
+        ),
       videoQuery: z
         .string()
         .describe('Wikimedia Commons search terms for a real free video clip to show full screen instead of the map (e.g. "Mombasa ferry Likoni"), or empty. Use rarely: at most 2 scenes.'),
@@ -116,17 +113,35 @@ function styleFor(language?: string) {
   return st;
 }
 
-type RawGraphic = { kind: string; n: number; total: number; items: { label: string; value: number }[]; value: string; unit: string; label: string };
-/** The writer's flat graphic description as the renderer's Graphic, or nothing. */
-function toGraphic(g?: RawGraphic): Graphic | undefined {
-  if (!g) return undefined;
-  const unit = g.unit || undefined;
-  const label = g.label || undefined;
-  if (g.kind === 'counter' && g.n > 0) return { kind: 'counter', n: Math.round(g.n), total: g.total > 0 ? Math.round(g.total) : undefined };
-  if (g.kind === 'bars' && g.items?.length >= 2) return { kind: 'bars', items: g.items.slice(0, 5), unit };
-  if (g.kind === 'timer' && Number.parseFloat(g.value) > 0) return { kind: 'timer', value: Number.parseFloat(g.value), unit, label };
-  if (g.kind === 'stat' && g.value) return { kind: 'stat', value: g.value, label };
-  return undefined;
+/** "outlet | date | headline | url | highlight, words" -> Headline (only with a real link). */
+export function toHeadline(raw?: string): Headline | undefined {
+  const [outlet, date, text, url, hl] = (raw ?? '').split('|').map((x) => x.trim());
+  if (!outlet || !text || !/^https?:\/\//.test(url ?? '')) return undefined;
+  return { outlet, date: date || undefined, text, url, highlight: (hl ?? '').split(',').map((x) => x.trim()).filter((x) => x && text.includes(x)) };
+}
+
+/** The writer's one-line graphic ("stat: $14.50 | first share price") -> Graphic, or nothing. */
+export function toGraphic(raw?: string): Graphic | undefined {
+  const m = /^\s*(stat|counter|bars|timer)\s*:\s*(.+)$/i.exec(raw ?? '');
+  if (!m) return undefined;
+  const kind = m[1].toLowerCase();
+  const parts = m[2].split('|').map((x) => x.trim());
+  if (kind === 'stat') return parts[0] ? { kind: 'stat', value: parts[0], label: parts[1] || undefined } : undefined;
+  if (kind === 'counter') {
+    const c = /(\d+)\s*(?:\/\s*(\d+))?/.exec(parts[0]);
+    return c ? { kind: 'counter', n: Number(c[1]), total: c[2] ? Number(c[2]) : undefined } : undefined;
+  }
+  if (kind === 'timer') {
+    const v = Number.parseFloat(parts[0]);
+    return v > 0 ? { kind: 'timer', value: v, unit: parts[1] || undefined, label: parts[2] || undefined } : undefined;
+  }
+  const items = parts[0]
+    .split(',')
+    .map((x) => x.split('='))
+    .filter((x) => x.length === 2 && x[0].trim() && Number.isFinite(Number.parseFloat(x[1])))
+    .map(([label, v]) => ({ label: label.trim(), value: Number.parseFloat(v) }))
+    .slice(0, 5);
+  return items.length >= 2 ? { kind: 'bars', items, unit: parts[1] || undefined } : undefined;
 }
 
 export type Progress = (msg: string) => void;
@@ -171,11 +186,19 @@ Return compact research notes with a list of source URLs at the end.`,
 }
 
 export async function writeStory(
-  opts: { topic: string; country: string; notes: string; handle: string; language?: Language },
+  opts: { topic: string; country: string; notes: string; handle: string; language?: Language; researchFile?: string },
   log: Progress,
 ): Promise<Story & { _photoQueries: Record<string, string>; _videoQueries: Record<string, string> }> {
   const usage: Usage = { input: 0, output: 0, searches: 0 };
-  const notes = await research(opts.topic, opts.country, opts.notes, log, usage);
+  // research is the costly step: keep it, so a failed or repeated write of the same story reuses it
+  let notes = '';
+  if (opts.researchFile && fs.existsSync(opts.researchFile)) {
+    notes = fs.readFileSync(opts.researchFile, 'utf8');
+    log('Reusing the research from the last attempt');
+  } else {
+    notes = await research(opts.topic, opts.country, opts.notes, log, usage);
+    if (opts.researchFile) fs.writeFileSync(opts.researchFile, notes);
+  }
   log('Writing the script');
   const res = await client.beta.messages.parse({
     model: MODEL,
@@ -235,10 +258,7 @@ export async function writeStory(
         shapes: s.shapes,
         photo: s.photoQuery ? { src: '', caption: s.photoCaption } : undefined,
         song: s.song?.title ? { title: s.song.title, artist: s.song.artist || undefined, year: s.song.year || undefined } : undefined,
-        headline:
-          s.headline?.text && s.headline.outlet && /^https?:\/\//.test(s.headline.url)
-            ? { outlet: s.headline.outlet, date: s.headline.date || undefined, text: s.headline.text, highlight: s.headline.highlight, url: s.headline.url }
-            : undefined,
+        headline: toHeadline(s.headline),
         graphic: toGraphic(s.graphic),
       };
     }),

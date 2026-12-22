@@ -167,10 +167,14 @@ app.post(
     const { topic, country = 'Kenya', notes = '', handle = '@yankeestories' } = req.body ?? {};
     const language = LANGUAGES.some((l) => l.id === req.body?.language) ? (req.body.language as Language) : 'en';
     if (!topic) return res.status(400).json({ error: 'Give a topic' });
-    const id = slug(topic);
+    // the same topic again (e.g. after a failed write) goes to the same folder and reuses its research
+    const prev = fs
+      .readdirSync(PROJECTS)
+      .find((d) => d.startsWith(slug(topic).replace(/-[a-z0-9]{4}$/, '') + '-') && fs.existsSync(path.join(PROJECTS, d, 'research.md')) && !fs.existsSync(path.join(PROJECTS, d, 'story.json')));
+    const id = prev ?? slug(topic);
     fs.mkdirSync(dirOf(id), { recursive: true });
     const job = startJob(id, 'script', async (log) => {
-      const story = await writeStory({ topic, country, notes, handle, language }, log);
+      const story = await writeStory({ topic, country, notes, handle, language, researchFile: path.join(dirOf(id), 'research.md') }, log);
       // find a free-licence photo for every scene that asks for one
       const queries = story._photoQueries;
       const vqueries = story._videoQueries;
